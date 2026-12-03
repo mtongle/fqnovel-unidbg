@@ -83,7 +83,9 @@ public class AdminAuthFilter implements Filter {
         log.warn("未授权访问被拦截: {} from {}", path, request.getRemoteAddr());
         response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
         response.setContentType("application/json;charset=UTF-8");
-        response.getWriter().write("{\"success\":false,\"message\":\"未授权访问，请先登录\"}");
+        // 与 GlobalExceptionHandler 的统一错误体保持一致
+        response.getWriter().write("{\"success\":false,\"message\":\"未授权访问，请先登录\",\"status\":401,\"path\":\""
+                + path + "\",\"timestamp\":" + System.currentTimeMillis() + "}");
     }
 
     private boolean isTokenValid(String token) {

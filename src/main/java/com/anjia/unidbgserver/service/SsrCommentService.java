@@ -200,11 +200,11 @@ public class SsrCommentService {
                "<meta name=\"theme-color\" content=\"#2A2A33\">\n" +
                "<link rel=\"icon\" href=\"/css/icons.svg\" type=\"image/svg+xml\">\n" +
                "<script>(function(){try{if(localStorage.getItem('theme')==='light'){document.body.classList.add('light')}}catch(e){}})();</script>\n" +
-               "<link rel=\"stylesheet\" href=\"/css/comment-page.css?v=2.0.0\">\n" +
+               "<link rel=\"stylesheet\" href=\"/css/comment-page.css?v=3.0.0\">\n" +
                "<title>✦ 段评</title>\n</head>\n<body>\n" +
                "<button class=\"theme-toggle\" onclick=\"toggleTheme()\" title=\"切换主题\">✦</button>\n" +
                "<div class=\"error\">✦ " + escapeHtml(message) + "</div>\n" +
-               "<script src=\"/js/comment-page.js?v=2.0.0\"></script>\n" +
+               "<script src=\"/js/comment-page.js?v=3.0.0\"></script>\n" +
                "</body>\n</html>";
     }
 
@@ -217,7 +217,7 @@ public class SsrCommentService {
             .append("<meta name=\"theme-color\" content=\"#2A2A33\">\n")
             .append("<link rel=\"icon\" href=\"/css/icons.svg\" type=\"image/svg+xml\">\n")
             .append("<script>(function(){try{if(localStorage.getItem('theme')==='light'){document.body.classList.add('light')}}catch(e){}})();</script>\n")
-            .append("<link rel=\"stylesheet\" href=\"/css/comment-page.css?v=2.0.0\">\n")
+            .append("<link rel=\"stylesheet\" href=\"/css/comment-page.css?v=3.0.0\">\n")
             .append("<title>✦ 段评</title>\n</head>\n<body>\n")
             .append("<button class=\"theme-toggle\" onclick=\"toggleTheme()\" title=\"切换主题\">✦</button>\n");
 
@@ -244,7 +244,7 @@ public class SsrCommentService {
                 .append("\">✦ 加载更多</a>\n");
         }
 
-        html.append("<script src=\"/js/comment-page.js?v=2.0.0\"></script>\n")
+        html.append("<script src=\"/js/comment-page.js?v=3.0.0\"></script>\n")
             .append("</body>\n</html>");
         return html.toString();
     }

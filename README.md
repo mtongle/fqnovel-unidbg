@@ -288,7 +288,7 @@ results/   — 全本下载输出
 |------|------|
 | [`CHANGELOG.md`](CHANGELOG.md) | 版本历史与更新日志 |
 | [`AGENTS.md`](AGENTS.md) | 项目架构与 AI 开发指南 |
-| [`API.md`](API.md) | 段评接口详细文档 |
+| [`API.md`](API.md) | HTTP API 完整参考（66 个端点） |
 
 ## ⚠️ 注意事项
 
@@ -308,7 +308,7 @@ results/   — 全本下载输出
 | 文档 | 说明 |
 |------|------|
 | [`AGENTS.md`](AGENTS.md) | 项目架构与 AI 开发指南 |
-| [`API.md`](API.md) | 段评接口详细文档 |
+| [`API.md`](API.md) | HTTP API 完整参考（66 个端点） |
 | [`docs/FQNOVEL_API.md`](docs/FQNOVEL_API.md) | 接口细节 |
 | [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md) | 项目状态 |
 | [`docs/README.md`](docs/README.md) | 文档索引 |
