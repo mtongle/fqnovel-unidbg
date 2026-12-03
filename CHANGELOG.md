@@ -24,7 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 日志治理：logback 修复 CONSOLE appender 重复注册导致的整行日志×2；正常响应降 DEBUG、慢请求 WARN；初始化失败只记录一次
 - Web 层：错误响应统一为 `{success, message, status, path, timestamp}`（400/404/405/415/503 等，不泄漏堆栈）；业务错误契约保持 HTTP 200 + code=-1 不变；`AdminAuthFilter` 401 体同步统一
 - API.md 重写为 66 个端点的中文 HTTP API 参考（脚本对账 66/66）；`api.html` 同步重构并删除后端不存在的 `/api/img/proxy` 文档；SSR 页与全站静态资源版本升级 v3
-- pom：新增 `spring-boot-starter-validation`（启用 @Valid 校验）与 `commons-pool2`（使 `spring.redis.lettuce.pool.*` 配置真正生效）；版本号 0.0.5 → 0.0.7 对齐 tag
+- pom：新增 `spring-boot-starter-validation`（启用 Bean Validation 参数校验）与 `commons-pool2`（使 `spring.redis.lettuce.pool.*` 配置真正生效）；版本号 0.0.5 → 0.0.7 对齐 tag
 
 ### Fixed
 - 修复段评请求 query 参数与签名/Cookie 使用不同设备的错配
