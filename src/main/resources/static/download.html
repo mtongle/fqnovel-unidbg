@@ -3,86 +3,109 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#2A2A33">
 <title>fqnovel-unidbg · 全本下载</title>
-<link rel="stylesheet" href="/css/public.css?v=2.0.0">
+<link rel="icon" href="/css/icons.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/public.css?v=3.0.0">
+<script>
+  (function () {
+    try {
+      var t = localStorage.getItem('theme');
+      var dark = t === 'dark' || (!t && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    } catch (e) {}
+  })();
+</script>
 </head>
 <body>
 
-<button class="public-mobile-menu-toggle" id="mobile-menu-toggle" aria-label="Toggle menu">☰</button>
-<button class="public-theme-toggle" id="themeToggle" onclick="toggleTheme()" title="切换主题">✦</button>
+<a class="skip-link" href="#main-content">跳到主要内容</a>
+<button class="public-mobile-menu-toggle" id="mobile-menu-toggle" type="button" aria-label="打开导航菜单" aria-expanded="false">☰</button>
+<button class="public-theme-toggle" type="button" data-theme-toggle aria-label="切换主题" aria-pressed="false" title="切换主题">
+  <svg class="ic" aria-hidden="true"><use href="/css/icons.svg#icon-sun"/></svg>
+</button>
 
 <aside class="public-sidebar">
   <div class="public-sidebar-header">
     <h1>fqnovel-unidbg</h1>
     <span class="public-sidebar-subtitle">公开面板</span>
   </div>
-  <nav class="public-sidebar-nav">
-    <a href="/dashboard.html" class="public-nav-item" data-section="dashboard"><span class="public-nav-icon"><svg class="ic"><use href="/css/icons.svg#icon-dashboard"/></svg></span>概览仪表盘</a>
-    <a href="/search.html" class="public-nav-item" data-section="book-search"><span class="public-nav-icon"><svg class="ic"><use href="/css/icons.svg#icon-search"/></svg></span>书籍搜索</a>
-    <a href="/reader.html" class="public-nav-item" data-section="chapter-viewer"><span class="public-nav-icon"><svg class="ic"><use href="/css/icons.svg#icon-book"/></svg></span>章节阅读</a>
-    <a href="/comments.html" class="public-nav-item" data-section="comment-viewer"><span class="public-nav-icon"><svg class="ic"><use href="/css/icons.svg#icon-comment"/></svg></span>段评查询</a>
-    <a href="/download.html" class="public-nav-item active" data-section="download"><span class="public-nav-icon"><svg class="ic"><use href="/css/icons.svg#icon-download"/></svg></span>全本下载</a>
-    <a href="/books.html" class="public-nav-item" data-section="books"><span class="public-nav-icon"><svg class="ic"><use href="/css/icons.svg#icon-book"/></svg></span>已下载书籍</a>
-    <a href="/api.html" class="public-nav-item" data-section="api"><span class="public-nav-icon"><svg class="ic"><use href="/css/icons.svg#icon-api"/></svg></span>API 文档</a>
+  <nav class="public-sidebar-nav" aria-label="公开页面导航">
+    <a href="/dashboard.html" class="public-nav-item"><span class="public-nav-icon"><svg class="ic" aria-hidden="true"><use href="/css/icons.svg#icon-dashboard"/></svg></span>概览仪表盘</a>
+    <a href="/search.html" class="public-nav-item"><span class="public-nav-icon"><svg class="ic" aria-hidden="true"><use href="/css/icons.svg#icon-search"/></svg></span>书籍搜索</a>
+    <a href="/reader.html" class="public-nav-item"><span class="public-nav-icon"><svg class="ic" aria-hidden="true"><use href="/css/icons.svg#icon-book"/></svg></span>章节阅读</a>
+    <a href="/comments.html" class="public-nav-item"><span class="public-nav-icon"><svg class="ic" aria-hidden="true"><use href="/css/icons.svg#icon-comment"/></svg></span>段评查询</a>
+    <a href="/download.html" class="public-nav-item active" aria-current="page"><span class="public-nav-icon"><svg class="ic" aria-hidden="true"><use href="/css/icons.svg#icon-download"/></svg></span>全本下载</a>
+    <a href="/books.html" class="public-nav-item"><span class="public-nav-icon"><svg class="ic" aria-hidden="true"><use href="/css/icons.svg#icon-book"/></svg></span>已下载书籍</a>
+    <a href="/api.html" class="public-nav-item"><span class="public-nav-icon"><svg class="ic" aria-hidden="true"><use href="/css/icons.svg#icon-api"/></svg></span>API 文档</a>
   </nav>
   <div class="public-sidebar-footer">
-    <a href="/admin/dashboard.html" class="btn btn-sm btn-outline" style="width:100%;text-decoration:none;">← 返回管理后台</a>
+    <a href="/admin/dashboard.html" class="btn btn-sm btn-outline public-sidebar-admin">← 返回管理后台</a>
   </div>
 </aside>
 
-<main class="public-content">
-  <section class="section active" style="display:block;">
-    <div class="section-header">
-      <div class="section-header-main">
-        <h2><svg class="ic"><use href="/css/icons.svg#icon-download"/></svg> 全本下载管理</h2>
-        <p class="section-header-desc">发起整本下载并跟踪任务进度,支持断点恢复(Ctrl+K 快速聚焦)</p>
+<main class="public-content" id="main-content">
+  <section class="content-wrap">
+    <div class="page-head">
+      <div>
+        <h1><svg class="ic" aria-hidden="true"><use href="/css/icons.svg#icon-download"/></svg> 全本下载管理</h1>
+        <p class="page-desc">发起整本下载并跟踪任务进度，支持断点恢复（Ctrl+K 快速聚焦）</p>
       </div>
-      <div class="section-header-actions">
-        <button class="btn btn-accent" id="btn-check-status"><svg class="ic"><use href="/css/icons.svg#icon-refresh"/></svg> 检查所有</button>
-        <button class="btn btn-primary" id="btn-resume-all"><svg class="ic"><use href="/css/icons.svg#icon-refresh"/></svg> 恢复所有</button>
+      <div class="toolbar">
+        <button class="btn btn-accent" id="btn-check-status" type="button"><svg class="ic" aria-hidden="true"><use href="/css/icons.svg#icon-refresh"/></svg> 检查所有</button>
+        <button class="btn btn-primary" id="btn-resume-all" type="button"><svg class="ic" aria-hidden="true"><use href="/css/icons.svg#icon-refresh"/></svg> 恢复所有</button>
       </div>
     </div>
 
-    <!-- 控制栏 -->
     <div class="card mb-12">
       <div class="card-header">✦ 下载任务控制</div>
       <div class="card-body">
-        <div class="search-bar">
-          <input type="text" id="dl-book-id" class="search-input" style="max-width:220px;" placeholder="输入 Book ID" autocomplete="off">
-          <input type="number" id="dl-batch-size" class="search-input" style="max-width:100px;" placeholder="批大小" value="30">
-          <input type="number" id="dl-max-chapters" class="search-input" style="max-width:100px;" placeholder="最大章节(0=全部)" value="0">
-          <button class="btn btn-primary" id="btn-start-download"><svg class="ic"><use href="/css/icons.svg#icon-download"/></svg> 开始下载</button>
-          <button class="btn btn-sm" id="btn-resume-book"><svg class="ic"><use href="/css/icons.svg#icon-refresh"/></svg> 恢复下载</button>
-        </div>
+        <form class="search-bar" id="download-form">
+          <label class="sr-only" for="dl-book-id">Book ID</label>
+          <input type="text" id="dl-book-id" class="input input-sm" placeholder="输入 Book ID" autocomplete="off" inputmode="numeric">
+          <label class="sr-only" for="dl-batch-size">批大小</label>
+          <input type="number" id="dl-batch-size" class="input input-xs" placeholder="批大小" value="30" min="1" max="200" title="批大小：每批下载的章节数">
+          <label class="sr-only" for="dl-max-chapters">最大章节</label>
+          <input type="number" id="dl-max-chapters" class="input input-xs" placeholder="最大章节(0=全部)" value="0" min="0" title="最大章节数，0 表示全部">
+          <button class="btn btn-primary" id="btn-start-download" type="submit"><svg class="ic" aria-hidden="true"><use href="/css/icons.svg#icon-download"/></svg> 开始下载</button>
+          <button class="btn btn-sm" id="btn-resume-book" type="button"><svg class="ic" aria-hidden="true"><use href="/css/icons.svg#icon-refresh"/></svg> 恢复下载</button>
+        </form>
       </div>
     </div>
 
-    <!-- 活跃下载 -->
     <div class="card mb-12">
       <div class="card-header">
-        <svg class="ic"><use href="/css/icons.svg#icon-download"/></svg> 下载进度
-        <span style="margin-left:12px;color:var(--text-muted);" id="dl-progress-count"></span>
+        <svg class="ic" aria-hidden="true"><use href="/css/icons.svg#icon-download"/></svg> 下载进度
+        <span class="text-muted" id="dl-progress-count"></span>
       </div>
-      <div class="card-body" id="dl-progress-area">
-        <div style="text-align:center;padding:20px;color:var(--text-muted);" id="dl-no-active">✦ 暂无活跃下载任务</div>
+      <div class="card-body" id="dl-progress-area" aria-live="polite">
+        <div class="state-block" id="dl-no-active">
+          <div class="state-icon" aria-hidden="true">✦</div>
+          <div class="state-title">本次会话暂无活跃下载任务</div>
+          <div class="state-desc">输入 Book ID 开始下载，或点击「检查所有」查看历史任务</div>
+        </div>
         <div id="dl-progress-list"></div>
       </div>
     </div>
 
-    <!-- 所有书籍状态 -->
     <div class="card">
       <div class="card-header">
-        <svg class="ic"><use href="/css/icons.svg#icon-stats"/></svg> 所有书籍下载状态
-        <span style="margin-left:12px;color:var(--text-muted);" id="dl-summary"></span>
+        <svg class="ic" aria-hidden="true"><use href="/css/icons.svg#icon-stats"/></svg> 所有书籍下载状态
+        <span class="text-muted" id="dl-summary"></span>
       </div>
       <div class="card-body">
         <div class="table-wrapper">
-          <table class="data-table" id="dl-status-table">
+          <table class="data-table responsive" id="dl-status-table" aria-label="所有书籍下载状态">
             <thead>
               <tr><th>书名</th><th>Book ID</th><th>进度</th><th>已下载 / 总数</th><th>完成度</th><th>操作</th></tr>
             </thead>
             <tbody id="dl-status-body">
-              <tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:30px;">✦ 点击「检查所有」查看下载状态</td></tr>
+              <tr><td colspan="6">
+                <div class="empty-state">
+                  <div class="empty-state-icon" aria-hidden="true">✦</div>
+                  <div class="empty-state-text">点击「检查所有」查看下载状态</div>
+                </div>
+              </td></tr>
             </tbody>
           </table>
         </div>
@@ -92,25 +115,34 @@
 </main>
 
 <div class="toast-container" id="toast-container"></div>
-<div class="loading-overlay hidden" id="loading-overlay">
-  <div class="loading-spinner"></div>
+<div class="loading-overlay hidden" id="loading-overlay" aria-hidden="true">
+  <div class="loading-spinner" role="status" aria-label="加载中"></div>
 </div>
 
-<script src="/js/public.js?v=2.0.0"></script>
+<script src="/js/public.js?v=3.0.0"></script>
 <script>
-(function(){
+(function () {
+  'use strict';
+
   var _activeDownloads = {};
   var _statusTimer = null;
+  var _streaming = false;
+
+  function emptyTableRow(text) {
+    return '<tr><td colspan="6"><div class="empty-state"><div class="empty-state-icon" aria-hidden="true">✦</div><div class="empty-state-text">' + escapeHtml(text) + '</div></div></td></tr>';
+  }
 
   async function startDownload() {
     var bookId = $('dl-book-id').value.trim();
-    if (!bookId) { showToast('请输入 Book ID', 'error'); return; }
+    if (!bookId) { showToast('请输入 Book ID', 'error'); $('dl-book-id').focus(); return; }
+    if (_streaming) return;
     var batchSize = parseInt($('dl-batch-size').value, 10) || 30;
     var maxChapters = parseInt($('dl-max-chapters').value, 10) || 0;
 
     var startBtn = $('btn-start-download');
-    if (startBtn.disabled) return; // A 桶:流式期间禁止重复发起
+    _streaming = true;
     startBtn.disabled = true;
+    startBtn.setAttribute('aria-busy', 'true');
     showLoading();
     try {
       var resp = await fetch('/api/fullbook/download', {
@@ -133,18 +165,21 @@
         buffer += decoder.decode(result.value, { stream: true });
         var lines = buffer.split('\n');
         buffer = lines.pop() || '';
-        for (var line of lines) {
-          if (line.trim()) {
-            try { var data = JSON.parse(line); updateProgress(data); } catch(e) {}
+        for (var i = 0; i < lines.length; i++) {
+          if (lines[i].trim()) {
+            try { updateProgress(JSON.parse(lines[i])); } catch (e) { /* 非 JSON 行忽略 */ }
           }
         }
       }
-      if (buffer.trim()) { try { var data = JSON.parse(buffer); updateProgress(data); } catch(e) {} }
+      if (buffer.trim()) { try { updateProgress(JSON.parse(buffer)); } catch (e) { /* ignore */ } }
       if (!hasData) showToast('下载任务已提交', 'success');
-    } catch(e) { showToast('下载失败: ' + e.message, 'error'); }
-    finally {
+    } catch (e) {
+      showToast('下载失败: ' + e.message, 'error');
+    } finally {
       hideLoading();
       startBtn.disabled = false;
+      startBtn.removeAttribute('aria-busy');
+      _streaming = false;
     }
   }
 
@@ -157,39 +192,41 @@
     dl.bookName = data.bookInfo && data.bookInfo.bookName ? data.bookInfo.bookName : bname;
     if (data.totalChapters != null) dl.total = data.totalChapters;
     if (data.downloadedChapters != null) dl.downloaded = data.downloadedChapters;
-    if (data.completed) dl.completed = true;
-    if (data.completed) showToast('下载完成: ' + dl.bookName, 'success');
+    if (data.completed && !dl.completed) {
+      dl.completed = true;
+      showToast('下载完成: ' + dl.bookName, 'success');
+    }
     renderActiveDownloads();
     scheduleStatusCheck();
   }
 
-  // A 桶:流式进度事件高频触发时,将多次 checkAllStatus 合并为一次(防请求风暴与遮罩闪烁)
+  // 流式进度高频触发时,合并多次 checkAllStatus(防请求风暴与遮罩闪烁)
   function scheduleStatusCheck() {
     if (_statusTimer) return;
-    _statusTimer = setTimeout(function() { _statusTimer = null; checkAllStatus(true); }, 800);
+    _statusTimer = setTimeout(function () { _statusTimer = null; checkAllStatus(true); }, 800);
   }
 
-  // T9 进度条细化:每任务显示完成度百分比与状态徽章,进度条上带数值标签
   function renderActiveDownloads() {
     var container = $('dl-progress-list');
     var noActive = $('dl-no-active');
-    var activeKeys = Object.keys(_activeDownloads).filter(function(k){ return !_activeDownloads[k].completed; });
-    if (activeKeys.length === 0) {
+    var activeKeys = Object.keys(_activeDownloads).filter(function (k) { return !_activeDownloads[k].completed; });
+    if (!activeKeys.length) {
       if (noActive) noActive.style.display = '';
       container.innerHTML = '';
       $('dl-progress-count').textContent = '';
       return;
     }
     if (noActive) noActive.style.display = 'none';
-    container.innerHTML = activeKeys.map(function(k){
+    container.innerHTML = activeKeys.map(function (k) {
       var dl = _activeDownloads[k];
       var pct = dl.total > 0 ? Math.round(dl.downloaded / dl.total * 100) : 0;
-      return '<div style="padding:12px 0;border-bottom:1px solid var(--border-light);">' +
-        '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">' +
-        '<span style="font-weight:600;">' + escapeHtml(dl.bookName) + '</span>' +
-        '<span><span class="badge ' + (pct >= 100 ? 'badge-green' : 'badge-gold') + '">' + (pct >= 100 ? '已完成' : '下载中') + '</span>' +
-        '<span style="font-size:0.82rem;color:var(--text-secondary);font-family:var(--font-mono);margin-left:8px;">' + dl.downloaded + ' / ' + dl.total + ' 章 · ' + pct + '%</span></span></div>' +
-        '<div class="progress-bar" style="height:8px;margin-bottom:4px;"><div class="progress-fill" style="width:' + pct + '%;background:' + (pct>=100?'var(--accent-green)':'var(--accent-gold)') + ';"></div></div></div>';
+      return '<div class="download-row">' +
+        '<div class="download-row-head">' +
+          '<span class="download-name">' + escapeHtml(dl.bookName) + '</span>' +
+          '<span class="download-nums"><span class="badge ' + (pct >= 100 ? 'badge-green' : 'badge-gold') + '">' + (pct >= 100 ? '已完成' : '下载中') + '</span> ' + dl.downloaded + ' / ' + dl.total + ' 章 · ' + pct + '%</span>' +
+        '</div>' +
+        '<div class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '" aria-label="' + escapeHtml(dl.bookName) + ' 下载进度"><div class="progress-fill" style="width:' + pct + '%"></div></div>' +
+      '</div>';
     }).join('');
     $('dl-progress-count').textContent = activeKeys.length + ' 个活跃任务';
   }
@@ -197,98 +234,118 @@
   async function checkAllStatus(silent) {
     if (!silent) showLoading();
     try {
-      var resp = await fetch('/api/fullbook/check-all-status');
-      var result = await resp.json();
-      if (!result || !result.success) { showToast((result&&result.message)||'检查失败', 'error'); return; }
+      var result = await apiGet('/api/fullbook/check-all-status', null, { timeout: 20000 });
+      if (!result || !result.success) {
+        if (!silent) showToast((result && result.message) || '检查失败', 'error');
+        return;
+      }
       renderStatusTable(result.books);
-      $('dl-summary').textContent = '共 ' + (result.books.totalBooks||0) + ' 本，已完成 ' + ((result.books.completeBooks||[]).length) + ' 本';
-    } catch(e) { if (!silent) showToast('检查失败: ' + e.message, 'error'); }
-    finally { if (!silent) hideLoading(); }
+      $('dl-summary').textContent = '共 ' + (result.books.totalBooks || 0) + ' 本，已完成 ' + ((result.books.completeBooks || []).length) + ' 本';
+    } catch (e) {
+      if (!silent) showToast('检查失败: ' + e.message, 'error');
+    } finally {
+      if (!silent) hideLoading();
+    }
   }
 
   function renderStatusTable(data) {
     var tbody = $('dl-status-body');
-    if (!data || !data.totalBooks) { tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:30px;">✦ 暂无数据</td></tr>'; return; }
+    if (!data || !data.totalBooks) { tbody.innerHTML = emptyTableRow('暂无数据'); return; }
     var books = (data.completeBooks || []).concat(data.incompleteBookList || []);
-    if (!books.length) { tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:30px;">✦ 暂无数据</td></tr>'; return; }
-    tbody.innerHTML = books.map(function(b){
+    if (!books.length) { tbody.innerHTML = emptyTableRow('暂无数据'); return; }
+    tbody.innerHTML = books.map(function (b) {
       var pct = b.progress != null ? Math.round(b.progress) : 0;
-      var completed = b.completed ? true : false;
+      var completed = !!b.completed;
       var statusText = completed ? '<span class="badge badge-green">已完成</span>' : '<span class="badge badge-gold">下载中</span>';
-      return '<tr><td><a href="/books.html?bookId='+encodeURIComponent(b.bookId)+'" style="font-weight:600;">'+escapeHtml(b.bookName||'--')+'</a></td>' +
-        '<td style="font-size:0.75rem;font-family:var(--font-mono);">'+escapeHtml(b.bookId)+'</td>' +
-        '<td style="min-width:140px;"><div style="display:flex;align-items:center;gap:6px;"><div class="progress-bar" style="flex:1;height:6px;"><div class="progress-fill" style="width:'+pct+'%;background:'+(completed?'var(--accent-green)':(pct>0?'var(--accent-gold)':'var(--text-muted)'))+';"></div></div><span style="font-size:0.72rem;color:var(--text-muted);font-family:var(--font-mono);min-width:36px;text-align:right;">'+pct+'%</span></div></td>' +
-        '<td style="font-family:var(--font-mono);">'+(b.downloadedChapters!=null?b.downloadedChapters:'?')+' / '+(b.totalChapters!=null?b.totalChapters:'?')+'</td>' +
-        '<td>'+statusText+'</td>' +
-        '<td><button class="btn btn-sm btn-outline resume-book-btn" data-book-id="'+escapeHtml(b.bookId)+'" '+(completed?'disabled':'')+'><svg class="ic"><use href="/css/icons.svg#icon-refresh"/></svg> 恢复</button> <button class="btn btn-sm btn-danger delete-book-btn" data-book-id="'+escapeHtml(b.bookId)+'">删除</button></td></tr>';
+      return '<tr>' +
+        '<td data-label="书名"><a href="/books.html?bookId=' + encodeURIComponent(b.bookId) + '" class="book-link">' + escapeHtml(b.bookName || '--') + '</a></td>' +
+        '<td data-label="Book ID" class="cell-mono">' + escapeHtml(b.bookId) + '</td>' +
+        '<td data-label="进度" class="cell-progress"><div class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '" aria-label="进度 ' + pct + '%"><div class="progress-fill' + (completed ? ' complete' : '') + '" style="width:' + pct + '%"></div></div><span class="cell-mono">' + pct + '%</span></td>' +
+        '<td data-label="已下载 / 总数" class="cell-mono">' + (b.downloadedChapters != null ? b.downloadedChapters : '?') + ' / ' + (b.totalChapters != null ? b.totalChapters : '?') + '</td>' +
+        '<td data-label="完成度">' + statusText + '</td>' +
+        '<td data-label="操作" class="cell-actions">' +
+          '<button type="button" class="btn btn-sm btn-outline resume-book-btn" data-book-id="' + escapeHtml(b.bookId) + '"' + (completed ? ' disabled' : '') + '><svg class="ic" aria-hidden="true"><use href="/css/icons.svg#icon-refresh"/></svg> 恢复</button>' +
+          '<button type="button" class="btn btn-sm btn-danger delete-book-btn" data-book-id="' + escapeHtml(b.bookId) + '">删除</button>' +
+        '</td></tr>';
     }).join('');
-    tbody.querySelectorAll('.resume-book-btn').forEach(function(btn){ btn.addEventListener('click', function(){ autoResumeBook(this.dataset.bookId); }); });
-    tbody.querySelectorAll('.delete-book-btn').forEach(function(btn){ btn.addEventListener('click', function(){ deleteBook(this.dataset.bookId); }); });
+    tbody.querySelectorAll('.resume-book-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () { autoResumeBook(this.dataset.bookId, this); });
+    });
+    tbody.querySelectorAll('.delete-book-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () { deleteBook(this.dataset.bookId); });
+    });
   }
 
-  async function autoResumeBook(bookId) {
+  async function autoResumeBook(bookId, btn) {
     if (!bookId) return;
-    showLoading();
-    try {
-      var resp = await fetch('/api/fullbook/auto-resume/'+encodeURIComponent(bookId), { method: 'POST' });
-      var result = await resp.json();
-      if (result.success) { showToast(result.message||'恢复下载已启动', 'success'); setTimeout(checkAllStatus, 2000); }
-      else showToast(result.message||'恢复失败', 'error');
-    } catch(e) { showToast('恢复失败: '+e.message, 'error'); }
-    finally { hideLoading(); }
+    return withBusy(btn, function () {
+      showLoading();
+      return apiPost('/api/fullbook/auto-resume/' + encodeURIComponent(bookId), null, { timeout: 30000 }).then(function (result) {
+        if (result && result.success) {
+          showToast(result.message || '恢复下载已启动', 'success');
+          setTimeout(function () { checkAllStatus(true); }, 2000);
+        } else {
+          showToast((result && result.message) || '恢复失败', 'error');
+        }
+      }).catch(function (e) {
+        showToast('恢复失败: ' + e.message, 'error');
+      }).finally(function () {
+        hideLoading();
+      });
+    });
   }
 
   async function resumeAll() {
-    showLoading();
-    try {
-      var resp = await fetch('/api/fullbook/auto-resume-all', { method: 'POST' });
-      var result = await resp.json();
-      if (result.success) { showToast(result.message||'已启动批量恢复', 'success'); setTimeout(checkAllStatus, 3000); }
-      else showToast(result.message||'批量恢复失败', 'error');
-    } catch(e) { showToast('批量恢复失败: '+e.message, 'error'); }
-    finally { hideLoading(); }
+    return withBusy($('btn-resume-all'), function () {
+      showLoading();
+      return apiPost('/api/fullbook/auto-resume-all', null, { timeout: 30000 }).then(function (result) {
+        if (result && result.success) {
+          showToast(result.message || '已启动批量恢复', 'success');
+          setTimeout(function () { checkAllStatus(true); }, 3000);
+        } else {
+          showToast((result && result.message) || '批量恢复失败', 'error');
+        }
+      }).catch(function (e) {
+        showToast('批量恢复失败: ' + e.message, 'error');
+      }).finally(function () {
+        hideLoading();
+      });
+    });
   }
 
   async function deleteBook(bookId) {
     if (!bookId) return;
-    var ok = await confirmDialog('删除已下载章节', '确定要删除书籍 '+bookId+' 的所有已下载章节吗？此操作不可撤销。');
+    var ok = await confirmDialog('删除已下载章节', '确定要删除书籍 ' + bookId + ' 的所有已下载章节吗？此操作不可撤销。');
     if (!ok) return;
     showLoading();
     try {
-      var resp = await fetch('/api/fullbook/chapters/'+encodeURIComponent(bookId), { method: 'DELETE' });
-      var result = await resp.json();
-      if (result.success) { showToast('删除成功', 'success'); checkAllStatus(); }
-      else showToast(result.message||'删除失败', 'error');
-    } catch(e) { showToast('删除失败: '+e.message, 'error'); }
-    finally { hideLoading(); }
+      var result = await apiDelete('/api/fullbook/chapters/' + encodeURIComponent(bookId), { timeout: 20000 });
+      if (result && result.success) {
+        showToast('删除成功', 'success');
+        checkAllStatus(true);
+      } else {
+        showToast((result && result.message) || '删除失败', 'error');
+      }
+    } catch (e) {
+      showToast('删除失败: ' + e.message, 'error');
+    } finally {
+      hideLoading();
+    }
   }
 
-  document.addEventListener('DOMContentLoaded', function() {
-    $('btn-start-download').addEventListener('click', startDownload);
-    $('btn-check-status').addEventListener('click', function(){ checkAllStatus(); });
-    $('btn-resume-all').addEventListener('click', resumeAll);
-    $('btn-resume-book').addEventListener('click', function(){
-      var bid = $('dl-book-id').value.trim();
-      if (bid) autoResumeBook(bid); else showToast('请输入 Book ID', 'error');
+  document.addEventListener('DOMContentLoaded', function () {
+    $('download-form').addEventListener('submit', function (e) { e.preventDefault(); startDownload(); });
+    $('btn-check-status').addEventListener('click', function () {
+      withBusy(this, function () { return checkAllStatus(); });
     });
-    $('dl-book-id').addEventListener('keydown', function(e){ if (e.key === 'Enter') startDownload(); });
-    checkAllStatus();
-
-    // T9 快捷键:Ctrl+K 聚焦 Book ID
-    registerShortcut('ctrl+k', function(e){ e.preventDefault(); var b = $('dl-book-id'); if (b) { b.focus(); b.select(); } });
-
-    // Mobile sidebar toggle
-    var menuBtn = $('mobile-menu-toggle');
-    var sidebar = document.querySelector('.public-sidebar');
-    if (menuBtn && sidebar) {
-      menuBtn.addEventListener('click', function() { sidebar.classList.toggle('open'); });
-      document.addEventListener('click', function(e) {
-        if (window.innerWidth <= 768 && sidebar.classList.contains('open') &&
-            !sidebar.contains(e.target) && e.target !== menuBtn) {
-          sidebar.classList.remove('open');
-        }
-      });
-    }
+    $('btn-resume-all').addEventListener('click', resumeAll);
+    $('btn-resume-book').addEventListener('click', function () {
+      var bid = $('dl-book-id').value.trim();
+      if (bid) autoResumeBook(bid, this);
+      else { showToast('请输入 Book ID', 'error'); $('dl-book-id').focus(); }
+    });
+    registerShortcut('ctrl+k', function () { var b = $('dl-book-id'); if (b) { b.focus(); b.select(); } });
+    checkAllStatus(true);
   });
 })();
 </script>
