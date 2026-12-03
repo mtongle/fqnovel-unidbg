@@ -3,43 +3,34 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#2A2A33">
+<meta name="robots" content="noindex">
 <title>✦ fqnovel-unidbg</title>
+<link rel="icon" href="/css/icons.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/public.css?v=3.0.0">
+<script>
+  /* 首屏前解析主题,避免明暗闪烁 */
+  (function () {
+    try {
+      var t = localStorage.getItem('theme');
+      var dark = t === 'dark' || (!t && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    } catch (e) {}
+  })();
+</script>
+<meta http-equiv="refresh" content="0;url=/dashboard.html">
 <style>
-  * { margin: 0; padding: 0; box-sizing: border-box; }
-  body {
-    background: #2A2A33;
-    color: #F7F2E7;
-    font-family: "Noto Serif SC", "Source Han Serif SC", "PingFang SC", sans-serif;
-    min-height: 100vh;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-  .loader { text-align: center; }
-  .loader .mark {
-    font-size: 2rem;
-    color: #C4A84A;
-    margin-bottom: 12px;
-    opacity: 0.6;
-  }
-  .loader .spinner {
-    width: 36px; height: 36px;
-    border: 3px solid #3A3A45;
-    border-top-color: #C4A84A;
-    border-radius: 50%;
-    animation: spin 0.8s linear infinite;
-    margin: 0 auto 16px;
-  }
-  @keyframes spin { to { transform: rotate(360deg); } }
-  .loader p { color: #9A8F7D; font-size: 0.85rem; letter-spacing: 1px; }
+  /* 仅 splash 的极简兜底: 不依赖外部样式也能完成跳转 */
+  html, body { margin: 0; min-height: 100%; }
 </style>
 </head>
-<body>
-  <div class="loader">
-    <div class="mark">✦</div>
-    <div class="spinner"></div>
-    <p>正在跳转至公开面板 ...</p>
-  </div>
-  <script>location.href = '/dashboard.html';</script>
+<body class="splash-body">
+  <main class="splash" aria-live="polite">
+    <div class="mark" aria-hidden="true">✦</div>
+    <div class="loading-spinner spinner" role="status" aria-label="正在加载"></div>
+    <p>正在进入公开面板 …</p>
+    <noscript><p><a href="/dashboard.html">如果没有自动跳转，请点击这里</a></p></noscript>
+  </main>
+  <script>location.replace('/dashboard.html');</script>
 </body>
 </html>

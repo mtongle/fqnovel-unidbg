@@ -1,6 +1,6 @@
 /* ============================================================
-   fqnovel-unidbg Comment Page — Literary Scroll v2 (书卷风)
-   Version: 2.0.0
+   fqnovel-unidbg Comment Page — Literary Scroll v3 (书卷风)
+   Version: 3.0.0
    调色板: 墨 #2A2A33 / 宣纸 #F7F2E7 / 朱砂 #B03A2E / 金 #C4A84A / 墨绿 #3E5C50
    深色「墨韵」为默认主题,米白「宣纸」为浅色主题(body.light)
    SSR 页独立加载本文件(SSR head 只 link comment-page.css),令牌全部自带
@@ -26,7 +26,7 @@
   /* ── Text(宣纸暖白) ── */
   --text-primary: #F2EBD9;
   --text-secondary: #B8AC96;
-  --text-muted: #8A7E66;
+  --text-muted: #A89C86;
   --text-accent: #C4A84A;
 
   /* ── Borders ── */
@@ -59,8 +59,16 @@
   --font-body: "Noto Serif SC", "KaiTi", "STKaiti", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
   --font-mono: "JetBrains Mono", "SF Mono", "Cascadia Code", "Fira Code", "Consolas", monospace;
 
-  /* ── T9 阅读字号:与 localStorage.fontSize 联动,由 comment-page.js 写入 ── */
+  /* ── 阅读设置:与 localStorage.fontSize / readerLineHeight 联动 ── */
   --reader-font-size: 16px;
+  --reader-line-height: 1.9;
+
+  /* ── Spacing Scale(与 public.css 对齐) ── */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
 }
 
 *{margin:0;padding:0;box-sizing:border-box}
@@ -256,8 +264,8 @@ body::before {
 }
 
 .comment-text {
-  font-size: 15px; color: var(--text-primary);
-  line-height: 1.85; word-break: break-word;
+  font-size: var(--reader-font-size); color: var(--text-primary);
+  line-height: var(--reader-line-height); word-break: break-word;
 }
 
 .comment-text.collapsed {
@@ -362,7 +370,7 @@ body::before {
 .reply-to{font-size:12px;color:var(--text-muted)}
 .reply-to .at-user{color:var(--accent-gold)}
 .reply-time{font-size:11px;color:var(--text-muted);margin-left:auto;font-family:var(--font-mono)}
-.reply-text{font-size:var(--reader-font-size);color:var(--text-primary);line-height:1.75;word-break:break-word}
+.reply-text{font-size:var(--reader-font-size);color:var(--text-primary);line-height:var(--reader-line-height);word-break:break-word}
 .reply-footer{display:flex;align-items:center;gap:12px;margin-top:4px}
 .reply-footer .stat{font-size:12px;color:var(--text-muted);display:flex;align-items:center;gap:3px}
 .sub-reply{margin-top:6px;padding-left:16px;border-left:2px solid var(--border-color)}
@@ -391,7 +399,7 @@ body::before {
 
 /* ============ FONT SIZE CONTROLS(T9 字号调节,由 comment-page.js 动态注入) ============ */
 .font-size-controls {
-  position: fixed; top: 14px; right: 56px; z-index: 100;
+  position: fixed; top: 54px; right: 12px; z-index: 100;
   display: flex; align-items: center; gap: 4px;
   padding: 3px 4px;
   border: 1px solid var(--border-color);
@@ -449,4 +457,91 @@ body.light {
   .comment-list{padding:0 20px 48px}
   .comment-item{padding:20px 22px;border-radius:var(--radius-lg)}
   .comment-card{padding:20px 22px;border-radius:var(--radius-lg)}
+}
+/* ============================================================
+   v3 · 可访问性 / 图片灯箱 / 移动端细节
+   ============================================================ */
+body { min-height: 100vh; }
+body.modal-open { overflow: hidden; }
+
+:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--bg-canvas), 0 0 0 4px var(--accent-gold);
+  border-radius: 4px;
+}
+
+.page-header { padding-right: 60px; }
+.page-header .header-meta { white-space: nowrap; }
+
+.comment-image { cursor: zoom-in; }
+.comment-image:focus-visible { box-shadow: 0 0 0 3px var(--accent-gold); }
+
+.image-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.86);
+  backdrop-filter: blur(3px);
+  animation: lbFade 0.18s ease;
+}
+.image-lightbox img {
+  max-width: min(100%, 1100px);
+  max-height: 88vh;
+  object-fit: contain;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-elevated);
+}
+.lightbox-close {
+  position: fixed;
+  top: 14px; right: 16px;
+  width: 40px; height: 40px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  font-size: 1.4rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.lightbox-close:hover { background: rgba(255, 255, 255, 0.15); }
+
+@keyframes lbFade { from { opacity: 0; } to { opacity: 1; } }
+
+/* 字号控制条:4 个按钮,移动端移到顶部下方避免遮挡标题 */
+.font-size-controls button[data-dir="line"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-family: var(--font-body);
+}
+
+@media (max-width: 600px) {
+  .page-header { padding: 12px 58px 10px 12px; }
+  .page-header h1 { font-size: 15px; }
+  .page-header .header-meta { font-size: 10px; }
+  .comment-list { padding: 0 10px 32px; }
+  .comment-item, .comment-card { padding: 14px 14px; margin: 10px 0; }
+  .font-size-controls { top: 52px; right: 8px; }
+  .font-size-controls button { min-width: 28px; height: 24px; padding: 0 6px; font-size: 11px; }
+  .theme-toggle { top: 8px; right: 8px; width: 34px; height: 34px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* 移动端:字号/行距控制改为右下悬浮,避免遮挡列表题签 */
+@media (max-width: 600px) {
+  .font-size-controls { top: auto; bottom: 16px; right: 12px; }
+  .font-size-controls button { min-width: 32px; height: 28px; }
+  .toast { bottom: 64px; }
 }

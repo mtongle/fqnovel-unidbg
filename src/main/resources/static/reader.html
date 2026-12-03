@@ -3,155 +3,415 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#2A2A33">
 <title>fqnovel-unidbg · 章节阅读</title>
-<link rel="stylesheet" href="/css/public.css?v=2.0.0">
+<link rel="icon" href="/css/icons.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/public.css?v=3.0.0">
+<script>
+  (function () {
+    try {
+      var t = localStorage.getItem('theme');
+      var dark = t === 'dark' || (!t && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    } catch (e) {}
+  })();
+</script>
 </head>
 <body>
 
-<button class="public-mobile-menu-toggle" id="mobile-menu-toggle" aria-label="Toggle menu">☰</button>
-<button class="public-theme-toggle" id="themeToggle" onclick="toggleTheme()" title="切换主题">✦</button>
+<a class="skip-link" href="#main-content">跳到主要内容</a>
+<button class="public-mobile-menu-toggle" id="mobile-menu-toggle" type="button" aria-label="打开导航菜单" aria-expanded="false">☰</button>
+<button class="public-theme-toggle" type="button" data-theme-toggle aria-label="切换主题" aria-pressed="false" title="切换主题">
+  <svg class="ic" aria-hidden="true"><use href="/css/icons.svg#icon-sun"/></svg>
+</button>
 
 <aside class="public-sidebar">
   <div class="public-sidebar-header">
     <h1>fqnovel-unidbg</h1>
     <span class="public-sidebar-subtitle">公开面板</span>
   </div>
-  <nav class="public-sidebar-nav">
-    <a href="/dashboard.html" class="public-nav-item" data-section="dashboard"><span class="public-nav-icon"><svg class="ic"><use href="/css/icons.svg#icon-dashboard"/></svg></span>概览仪表盘</a>
-    <a href="/search.html" class="public-nav-item" data-section="book-search"><span class="public-nav-icon"><svg class="ic"><use href="/css/icons.svg#icon-search"/></svg></span>书籍搜索</a>
-    <a href="/reader.html" class="public-nav-item active" data-section="chapter-viewer"><span class="public-nav-icon"><svg class="ic"><use href="/css/icons.svg#icon-book"/></svg></span>章节阅读</a>
-    <a href="/comments.html" class="public-nav-item" data-section="comment-viewer"><span class="public-nav-icon"><svg class="ic"><use href="/css/icons.svg#icon-comment"/></svg></span>段评查询</a>
-    <a href="/download.html" class="public-nav-item" data-section="download"><span class="public-nav-icon"><svg class="ic"><use href="/css/icons.svg#icon-download"/></svg></span>全本下载</a>
-    <a href="/books.html" class="public-nav-item" data-section="books"><span class="public-nav-icon"><svg class="ic"><use href="/css/icons.svg#icon-book"/></svg></span>已下载书籍</a>
-    <a href="/api.html" class="public-nav-item" data-section="api"><span class="public-nav-icon"><svg class="ic"><use href="/css/icons.svg#icon-api"/></svg></span>API 文档</a>
+  <nav class="public-sidebar-nav" aria-label="公开页面导航">
+    <a href="/dashboard.html" class="public-nav-item"><span class="public-nav-icon"><svg class="ic" aria-hidden="true"><use href="/css/icons.svg#icon-dashboard"/></svg></span>概览仪表盘</a>
+    <a href="/search.html" class="public-nav-item"><span class="public-nav-icon"><svg class="ic" aria-hidden="true"><use href="/css/icons.svg#icon-search"/></svg></span>书籍搜索</a>
+    <a href="/reader.html" class="public-nav-item active" aria-current="page"><span class="public-nav-icon"><svg class="ic" aria-hidden="true"><use href="/css/icons.svg#icon-book"/></svg></span>章节阅读</a>
+    <a href="/comments.html" class="public-nav-item"><span class="public-nav-icon"><svg class="ic" aria-hidden="true"><use href="/css/icons.svg#icon-comment"/></svg></span>段评查询</a>
+    <a href="/download.html" class="public-nav-item"><span class="public-nav-icon"><svg class="ic" aria-hidden="true"><use href="/css/icons.svg#icon-download"/></svg></span>全本下载</a>
+    <a href="/books.html" class="public-nav-item"><span class="public-nav-icon"><svg class="ic" aria-hidden="true"><use href="/css/icons.svg#icon-book"/></svg></span>已下载书籍</a>
+    <a href="/api.html" class="public-nav-item"><span class="public-nav-icon"><svg class="ic" aria-hidden="true"><use href="/css/icons.svg#icon-api"/></svg></span>API 文档</a>
   </nav>
   <div class="public-sidebar-footer">
-    <a href="/admin/dashboard.html" class="btn btn-sm btn-outline" style="width:100%;display:flex;text-decoration:none;gap:6px;">← 返回管理后台</a>
+    <a href="/admin/dashboard.html" class="btn btn-sm btn-outline public-sidebar-admin">← 返回管理后台</a>
   </div>
 </aside>
 
-<main class="public-content">
-  <section class="section active" style="display:block;">
-    <div class="section-header">
-      <div class="section-header-main">
-        <h2>✦ 章节阅读</h2>
-        <p class="section-header-desc">输入 Book ID 与 Chapter ID 加载章节正文,支持字号调节(Ctrl+K 快速聚焦)</p>
+<main class="public-content" id="main-content">
+  <section class="content-wrap">
+    <div class="page-head">
+      <div>
+        <h1><svg class="ic" aria-hidden="true"><use href="/css/icons.svg#icon-book"/></svg> 章节阅读</h1>
+        <p class="page-desc">输入 Book ID 与 Chapter ID 加载正文；支持字号、行距调节与目录跳转（Ctrl+K 聚焦，← → 翻页）</p>
+      </div>
+      <div class="toolbar">
+        <a href="#" class="btn btn-sm btn-accent" id="btn-cv-comments" aria-disabled="true" tabindex="-1">
+          <svg class="ic" aria-hidden="true"><use href="/css/icons.svg#icon-comment"/></svg> 本章段评
+        </a>
       </div>
     </div>
+
     <div class="card mb-12">
       <div class="card-body">
-        <div class="search-bar">
-          <input type="text" id="cv-book-id" class="search-input" style="max-width:180px;" placeholder="Book ID" autocomplete="off">
-          <input type="text" id="cv-chapter-id" class="search-input" style="max-width:180px;" placeholder="Chapter ID" autocomplete="off">
-          <button class="btn btn-primary" id="btn-cv-load">✦ 加载</button>
-          <button class="btn btn-sm" id="btn-cv-prev" disabled>← 上一章</button>
-          <button class="btn btn-sm" id="btn-cv-next" disabled>下一章 →</button>
-          <a href="/comments.html" class="btn btn-sm btn-accent" id="btn-cv-comments"><svg class="ic"><use href="/css/icons.svg#icon-comment"/></svg> 段评</a>
-          <span class="font-size-controls">
-            <button class="btn btn-sm fs-btn" id="btn-font-sm" title="减小字号">A-</button>
-            <button class="btn btn-sm fs-btn" id="btn-font-reset" title="重置字号">重置</button>
-            <button class="btn btn-sm fs-btn" id="btn-font-lg" title="增大字号">A+</button>
-          </span>
+        <form class="reader-toolbar" id="reader-load-form">
+          <label class="sr-only" for="cv-book-id">Book ID</label>
+          <input type="text" id="cv-book-id" class="input input-sm" placeholder="Book ID" autocomplete="off" inputmode="numeric">
+          <label class="sr-only" for="cv-chapter-id">Chapter ID</label>
+          <input type="text" id="cv-chapter-id" class="input input-sm" placeholder="Chapter ID" autocomplete="off" inputmode="numeric">
+          <button class="btn btn-primary" id="btn-cv-load" type="submit">✦ 加载</button>
+          <span class="toolbar-sep" aria-hidden="true"></span>
+          <button class="btn btn-sm" id="btn-cv-prev" type="button" disabled>
+            <svg class="ic" aria-hidden="true"><use href="/css/icons.svg#icon-arrow-left"/></svg> 上一章
+          </button>
+          <button class="btn btn-sm" id="btn-cv-next" type="button" disabled>
+            下一章 <svg class="ic" aria-hidden="true"><use href="/css/icons.svg#icon-arrow-right"/></svg>
+          </button>
+          <span class="toolbar-end"></span>
+          <div class="reader-controls" role="group" aria-label="阅读设置">
+            <button type="button" id="btn-font-sm" aria-label="减小字号">A-</button>
+            <button type="button" id="btn-font-reset" class="ctrl-label" aria-label="重置字号与行距">重置</button>
+            <button type="button" id="btn-font-lg" aria-label="增大字号">A+</button>
+            <button type="button" id="btn-line-height" class="ctrl-label" aria-label="切换行距" title="切换行距"><svg class="ic" aria-hidden="true"><use href="/css/icons.svg#icon-type"/></svg>行距<span id="line-height-label">1.9</span></button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div class="reader-layout">
+      <div class="reader-main">
+        <article class="reader-panel" aria-labelledby="cv-title">
+          <header class="reader-panel-head">
+            <h2 id="cv-title" class="zhanghui-title"><span class="zhanghui-hui">尚未加载章节</span></h2>
+            <span class="chapter-meta" id="cv-chapter-meta"></span>
+          </header>
+          <div class="reader-content">
+            <div class="chapter-content" id="cv-content" tabindex="0">
+              <div class="state-block">
+                <div class="state-icon" aria-hidden="true">✦</div>
+                <div class="state-title">输入 Book ID 加载目录与第一章</div>
+                <div class="state-desc">也可直接输入 Chapter ID，或从 <a href="/search.html">书籍搜索</a> 的目录进入</div>
+              </div>
+            </div>
+          </div>
+          <footer class="reader-footer">
+            <div class="reader-progress">
+              <div class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="章节阅读进度" id="reader-progress-bar">
+                <div class="progress-fill" id="reader-progress-fill" style="width:0%"></div>
+              </div>
+              <span class="progress-text" id="reader-progress-text">--</span>
+            </div>
+            <div class="toolbar">
+              <button class="btn btn-sm" id="btn-cv-prev-2" type="button" disabled>← 上一章</button>
+              <button class="btn btn-sm btn-primary" id="btn-cv-next-2" type="button" disabled>下一章 →</button>
+            </div>
+          </footer>
+        </article>
+        <p class="reader-hint">← / → 翻页 · 字号与行距设置会记住 · 内容来自番茄小说接口</p>
+      </div>
+
+      <aside class="reader-panel reader-toc" aria-labelledby="toc-title">
+        <div class="reader-panel-head">
+          <span id="toc-title"><svg class="ic" aria-hidden="true"><use href="/css/icons.svg#icon-list"/></svg> 目录</span>
+          <span class="chapter-meta" id="toc-count"></span>
         </div>
-      </div>
-    </div>
-    <div class="card">
-      <div class="card-header" id="cv-title">✦ 章节标题</div>
-      <div class="card-body">
-        <div class="chapter-content" id="cv-content"><div class="detail-empty">✦ 输入 Book ID 和 Chapter ID 加载章节</div></div>
-      </div>
-    </div>
-    <div style="text-align:center;margin-top:20px;">
-      <a href="/admin/dashboard.html" class="btn btn-sm btn-outline"><svg class="ic"><use href="/css/icons.svg#icon-chevron-left"/></svg> 返回管理后台</a>
+        <div class="reader-toc-search">
+          <label class="sr-only" for="toc-filter">筛选章节</label>
+          <input type="search" id="toc-filter" class="input input-sm toc-filter-input" placeholder="筛选章节标题…" autocomplete="off" disabled>
+        </div>
+        <nav class="reader-toc-list" id="toc-list" aria-label="章节目录">
+          <div class="reader-toc-empty">加载章节后显示目录</div>
+        </nav>
+      </aside>
     </div>
   </section>
 </main>
 
 <div class="toast-container" id="toast-container"></div>
-<div class="loading-overlay hidden" id="loading-overlay">
-  <div class="loading-spinner"></div>
+<div class="loading-overlay hidden" id="loading-overlay" aria-hidden="true">
+  <div class="loading-spinner" role="status" aria-label="加载中"></div>
 </div>
 
-<script src="/js/public.js?v=2.0.0"></script>
+<script src="/js/public.js?v=3.0.0"></script>
 <script>
-(function(){
-  var _state = { bookId: null, chapterId: null, prevId: null, nextId: null };
+(function () {
+  'use strict';
 
-  async function loadChapter() {
-    var bookId = $('cv-book-id').value.trim();
-    var chapterId = $('cv-chapter-id').value.trim();
-    if (!bookId || !chapterId) { showToast('请输入 Book ID 和 Chapter ID', 'error'); return; }
-    $('btn-cv-prev').disabled = true;
-    $('btn-cv-next').disabled = true;
-    showLoading();
-    try {
-      var resp = await apiGetDirect('/api/fqnovel/chapter/' + encodeURIComponent(bookId) + '/' + encodeURIComponent(chapterId));
-      if (!resp || resp.code !== 0) { showToast((resp&&resp.message)||'获取章节失败', 'error'); $('cv-content').innerHTML = '<div class="detail-empty">获取章节失败</div>'; return; }
-      var data = resp.data;
-      if (!data) return;
-      _state.bookId = data.bookId;
-      _state.chapterId = data.chapterId;
-      _state.prevId = data.prevChapterId;
-      _state.nextId = data.nextChapterId;
-      $('cv-title').textContent = data.title || ('章节 ' + data.chapterId);
-      // A 桶:章节正文为不可信内容,先转义再注入,防 XSS(换行在转义后替换为 <br>,无用户输入残留)
-      $('cv-content').innerHTML = escapeHtml(data.txtContent || data.rawContent || '内容为空').replace(/\n/g, '<br>');
-      $('btn-cv-prev').disabled = !data.prevChapterId;
-      $('btn-cv-next').disabled = !data.nextChapterId;
-      var cmLink = $('btn-cv-comments');
-      if (cmLink) { var p = new URLSearchParams(); p.set('bookId', data.bookId||''); p.set('chapterId', data.chapterId||''); cmLink.href = '/comments.html?' + p.toString(); }
-    } catch(e) { showToast('请求失败: ' + e.message, 'error'); $('cv-content').innerHTML = '<div class="detail-empty">加载出错: ' + escapeHtml(e.message) + '</div>'; }
-    finally { hideLoading(); }
-  }
-
-  function prevChapter() { if (_state.prevId) { $('cv-chapter-id').value = _state.prevId; loadChapter(); } }
-  function nextChapter() { if (_state.nextId) { $('cv-chapter-id').value = _state.nextId; loadChapter(); } }
-
-  // T9 字号调节:localStorage.fontSize(数字 px,12-28 步进 2),与主题 key 同规则统一单一 key
   var FONT_KEY = 'fontSize';
+  var LINE_KEY = 'readerLineHeight';
+  var LAST_KEY = 'reader-last';
   var FONT_MIN = 12, FONT_MAX = 28, FONT_STEP = 2;
+  var LINE_STEPS = [1.7, 1.9, 2.1];
+  var _state = { bookId: null, chapterId: null, prevId: null, nextId: null, toc: null, tocBookId: null, loading: false };
+
   function currentFontSize() {
     var v = parseInt(localStorage.getItem(FONT_KEY), 10);
     return (v >= FONT_MIN && v <= FONT_MAX) ? v : 16;
   }
-  function applyFontSize(px) {
-    var el = $('cv-content');
-    if (el) el.style.fontSize = px + 'px';
+  function currentLineHeight() {
+    var v = parseFloat(localStorage.getItem(LINE_KEY));
+    return LINE_STEPS.indexOf(v) !== -1 ? v : 1.9;
+  }
+  function applyReadingStyle() {
+    var content = $('cv-content');
+    if (!content) return;
+    content.style.setProperty('--reader-font-size', currentFontSize() + 'px');
+    content.style.setProperty('--reader-line-height', String(currentLineHeight()));
+    content.style.fontSize = currentFontSize() + 'px';
+    content.style.lineHeight = String(currentLineHeight());
+    var label = $('line-height-label');
+    if (label) label.textContent = currentLineHeight().toFixed(1);
   }
   function saveFontSize(px) {
     px = Math.max(FONT_MIN, Math.min(FONT_MAX, px));
     localStorage.setItem(FONT_KEY, String(px));
-    applyFontSize(px);
+    applyReadingStyle();
+    showToast('字号 ' + px + 'px', 'info', 1200);
+  }
+  function cycleLineHeight() {
+    var cur = currentLineHeight();
+    var idx = LINE_STEPS.indexOf(cur);
+    var next = LINE_STEPS[(idx + 1) % LINE_STEPS.length];
+    localStorage.setItem(LINE_KEY, String(next));
+    applyReadingStyle();
+    showToast('行距 ' + next.toFixed(1), 'info', 1200);
   }
 
-  document.addEventListener('DOMContentLoaded', function() {
+  function setNav(prevId, nextId) {
+    _state.prevId = prevId || null;
+    _state.nextId = nextId || null;
+    ['btn-cv-prev', 'btn-cv-prev-2'].forEach(function (id) { var b = $(id); if (b) b.disabled = !_state.prevId; });
+    ['btn-cv-next', 'btn-cv-next-2'].forEach(function (id) { var b = $(id); if (b) b.disabled = !_state.nextId; });
+  }
+
+  function updateProgress() {
+    var fill = $('reader-progress-fill');
+    var bar = $('reader-progress-bar');
+    var text = $('reader-progress-text');
+    if (!_state.toc || !_state.toc.length) {
+      fill.style.width = '0%';
+      bar.setAttribute('aria-valuenow', '0');
+      text.textContent = '--';
+      return;
+    }
+    var idx = -1;
+    for (var i = 0; i < _state.toc.length; i++) {
+      if (String(_state.toc[i].id) === String(_state.chapterId)) { idx = i; break; }
+    }
+    var pct = idx >= 0 ? Math.round((idx + 1) / _state.toc.length * 100) : 0;
+    fill.style.width = pct + '%';
+    bar.setAttribute('aria-valuenow', String(pct));
+    text.textContent = idx >= 0 ? ('第 ' + (idx + 1) + ' / ' + _state.toc.length + ' 章 · ' + pct + '%') : ('共 ' + _state.toc.length + ' 章');
+    var list = $('toc-list');
+    list.querySelectorAll('.reader-toc-item').forEach(function (a) {
+      var active = String(a.dataset.chapterId) === String(_state.chapterId);
+      a.classList.toggle('active', active);
+      if (active) {
+        a.setAttribute('aria-current', 'true');
+        if (a.scrollIntoView && list.scrollHeight > list.clientHeight) a.scrollIntoView({ block: 'nearest' });
+      } else {
+        a.removeAttribute('aria-current');
+      }
+    });
+  }
+
+  function tocItemId(item) {
+    var v = item.item_id != null ? item.item_id : item.itemId;
+    return v == null ? '' : String(v);
+  }
+
+  function renderToc(items, filter) {
+    var list = $('toc-list');
+    var q = (filter || '').trim().toLowerCase();
+    var shown = items.map(function (item, idx) {
+      return { item: item, idx: idx, id: item.id != null ? String(item.id) : tocItemId(item), title: item.title || ('章节 ' + (idx + 1)) };
+    }).filter(function (row) {
+      return !q || row.title.toLowerCase().indexOf(q) !== -1 || String(row.idx + 1).indexOf(q) !== -1;
+    });
+
+    $('toc-count').textContent = items.length ? (items.length + ' 章') : '';
+    if (!shown.length) {
+      list.innerHTML = '<div class="reader-toc-empty">' + (q ? '没有匹配的章节' : '暂无目录数据') + '</div>';
+      return;
+    }
+    list.innerHTML = shown.map(function (row) {
+      return '<a href="#" class="reader-toc-item" data-chapter-id="' + escapeHtml(row.id) + '" data-index="' + row.idx + '">' +
+        '<span class="reader-toc-num">' + (row.idx + 1) + '</span>' +
+        '<span class="reader-toc-name">' + escapeHtml(row.title) + '</span></a>';
+    }).join('');
+    list.querySelectorAll('.reader-toc-item').forEach(function (a) {
+      a.addEventListener('click', function (e) {
+        e.preventDefault();
+        var cid = this.dataset.chapterId;
+        if (!cid) return;
+        $('cv-chapter-id').value = cid;
+        loadChapter();
+      });
+    });
+    updateProgress();
+  }
+
+  async function loadDirectory(bookId, silent) {
+    if (!bookId) return null;
+    if (_state.tocBookId === bookId && _state.toc) return _state.toc;
+    var list = $('toc-list');
+    if (!silent) list.innerHTML = '<div class="reader-toc-empty">目录加载中…</div>';
+    try {
+      var resp = await apiGet('/api/fqsearch/directory/' + encodeURIComponent(bookId), null, { timeout: 20000 });
+      var items = (resp && resp.code === 0 && resp.data && (resp.data.itemDataList || resp.data.item_data_list)) || [];
+      _state.toc = items.map(function (item, idx) {
+        return {
+          id: tocItemId(item),
+          title: item.title || ('章节 ' + (item.chapter_index != null ? item.chapter_index : (idx + 1))),
+          index: item.chapter_index != null ? item.chapter_index : (item.chapterIndex != null ? item.chapterIndex : idx + 1)
+        };
+      });
+      _state.tocBookId = bookId;
+      $('toc-filter').disabled = false;
+      renderToc(_state.toc, $('toc-filter').value);
+      return _state.toc;
+    } catch (e) {
+      list.innerHTML = '<div class="reader-toc-empty">目录加载失败，可直接输入 Chapter ID</div>';
+      if (!silent) showToast('目录加载失败: ' + e.message, 'error');
+      return null;
+    }
+  }
+
+  async function loadChapter() {
+    if (_state.loading) return;
+    var bookId = $('cv-book-id').value.trim();
+    var chapterId = $('cv-chapter-id').value.trim();
+
+    if (!bookId) { showToast('请输入 Book ID', 'error'); $('cv-book-id').focus(); return; }
+
+    // 只给 Book ID 时: 拉目录并自动打开第一章
+    if (!chapterId) {
+      var toc = await loadDirectory(bookId);
+      if (toc && toc.length) {
+        chapterId = toc[0].id;
+        $('cv-chapter-id').value = chapterId;
+      } else {
+        showToast('请输入 Chapter ID', 'error');
+        $('cv-chapter-id').focus();
+        return;
+      }
+    }
+
+    setNav(null, null);
+    _state.loading = true;
+    showLoading();
+    var content = $('cv-content');
+    content.setAttribute('aria-busy', 'true');
+    content.innerHTML = '<div class="state-block"><div class="loading-inline"><span class="spinner-sm" aria-hidden="true"></span> 正在加载章节…</div></div>';
+
+    try {
+      var resp = await apiGet('/api/fqnovel/chapter/' + encodeURIComponent(bookId) + '/' + encodeURIComponent(chapterId), null, { timeout: 30000 });
+      if (!resp || resp.code !== 0) {
+        var msg = (resp && resp.message) || '获取章节失败';
+        renderError(content, '获取章节失败', msg, loadChapter);
+        showToast(msg, 'error');
+        return;
+      }
+      var data = resp.data;
+      if (!data) {
+        renderError(content, '章节内容为空', '接口未返回 data 字段', loadChapter);
+        return;
+      }
+      _state.bookId = data.bookId || bookId;
+      _state.chapterId = data.chapterId || chapterId;
+      _state.prevId = data.prevChapterId;
+      _state.nextId = data.nextChapterId;
+
+      $('cv-title').innerHTML = '<span class="zhanghui-hui">' + escapeHtml(data.title || ('章节 ' + _state.chapterId)) + '</span>';
+      $('cv-chapter-meta').textContent = '#' + _state.chapterId;
+      var text = data.txtContent || data.rawContent || '内容为空';
+      // 正文按空行/换行拆段,首行缩进两字;内容仍为纯文本转义后注入
+      var paragraphs = escapeHtml(text).replace(/\r\n/g, '\n').split(/\n+/).filter(function (p) { return p.trim() !== ''; });
+      content.innerHTML = paragraphs.length
+        ? paragraphs.map(function (p) { return '<p>' + p + '</p>'; }).join('')
+        : '<p>内容为空</p>';
+      content.scrollTop = 0;
+
+      setNav(data.prevChapterId, data.nextChapterId);
+
+      var cmLink = $('btn-cv-comments');
+      if (cmLink) {
+        var p = new URLSearchParams();
+        p.set('bookId', _state.bookId || '');
+        p.set('chapterId', _state.chapterId || '');
+        cmLink.href = '/comments.html?' + p.toString();
+        cmLink.removeAttribute('aria-disabled');
+        cmLink.removeAttribute('tabindex');
+      }
+
+      try {
+        localStorage.setItem(LAST_KEY, JSON.stringify({ bookId: _state.bookId, chapterId: _state.chapterId }));
+      } catch (e) { /* ignore */ }
+
+      if (_state.tocBookId !== bookId) await loadDirectory(bookId, true);
+      updateProgress();
+    } catch (e) {
+      renderError(content, '加载出错', e.message || '请检查网络或稍后重试', loadChapter);
+      showToast('请求失败: ' + e.message, 'error');
+    } finally {
+      _state.loading = false;
+      content.removeAttribute('aria-busy');
+      hideLoading();
+    }
+  }
+
+  function goPrev() { if (_state.prevId) { $('cv-chapter-id').value = _state.prevId; loadChapter(); } }
+  function goNext() { if (_state.nextId) { $('cv-chapter-id').value = _state.nextId; loadChapter(); } }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    applyReadingStyle();
+
     var params = new URLSearchParams(location.search);
     if (params.get('bookId')) $('cv-book-id').value = params.get('bookId');
-    if (params.get('chapterId')) { $('cv-chapter-id').value = params.get('chapterId'); loadChapter(); }
-    $('btn-cv-load').addEventListener('click', loadChapter);
-    $('btn-cv-prev').addEventListener('click', prevChapter);
-    $('btn-cv-next').addEventListener('click', nextChapter);
-    $('cv-chapter-id').addEventListener('keydown', function(e){ if (e.key === 'Enter') loadChapter(); });
-    $('cv-book-id').addEventListener('keydown', function(e){ if (e.key === 'Enter') loadChapter(); });
+    if (params.get('chapterId')) $('cv-chapter-id').value = params.get('chapterId');
 
-    // T9 字号调节按钮
-    applyFontSize(currentFontSize());
-    $('btn-font-lg').addEventListener('click', function(){ saveFontSize(currentFontSize() + FONT_STEP); });
-    $('btn-font-sm').addEventListener('click', function(){ saveFontSize(currentFontSize() - FONT_STEP); });
-    $('btn-font-reset').addEventListener('click', function(){ saveFontSize(16); });
+    $('reader-load-form').addEventListener('submit', function (e) { e.preventDefault(); loadChapter(); });
+    $('btn-cv-prev').addEventListener('click', goPrev);
+    $('btn-cv-next').addEventListener('click', goNext);
+    $('btn-cv-prev-2').addEventListener('click', goPrev);
+    $('btn-cv-next-2').addEventListener('click', goNext);
 
-    // T9 快捷键:Ctrl+K 聚焦 Book ID
-    registerShortcut('ctrl+k', function(e){ e.preventDefault(); var b = $('cv-book-id'); if (b) { b.focus(); b.select(); } });
+    $('btn-font-lg').addEventListener('click', function () { saveFontSize(currentFontSize() + FONT_STEP); });
+    $('btn-font-sm').addEventListener('click', function () { saveFontSize(currentFontSize() - FONT_STEP); });
+    $('btn-font-reset').addEventListener('click', function () {
+      localStorage.removeItem(LINE_KEY);
+      saveFontSize(16);
+      applyReadingStyle();
+      showToast('已恢复默认字号与行距', 'info', 1200);
+    });
+    $('btn-line-height').addEventListener('click', cycleLineHeight);
 
-    // Mobile sidebar toggle
-    var menuBtn = $('mobile-menu-toggle');
-    var sidebar = document.querySelector('.public-sidebar');
-    if (menuBtn && sidebar) {
-      menuBtn.addEventListener('click', function() { sidebar.classList.toggle('open'); });
-      document.addEventListener('click', function(e) {
-        if (window.innerWidth <= 768 && sidebar.classList.contains('open') &&
-            !sidebar.contains(e.target) && e.target !== menuBtn) {
-          sidebar.classList.remove('open');
+    $('toc-filter').addEventListener('input', debounce(function () {
+      if (_state.toc) renderToc(_state.toc, this.value);
+    }, 150));
+
+    registerShortcut('ctrl+k', function () { var b = $('cv-book-id'); if (b) { b.focus(); b.select(); } });
+    document.addEventListener('keydown', function (e) {
+      var tag = (e.target.tagName || '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target.isContentEditable) return;
+      if (document.querySelector('.confirm-overlay, .detail-modal-overlay, .modal-overlay')) return;
+      if (e.key === 'ArrowLeft') { e.preventDefault(); goPrev(); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); goNext(); }
+    });
+
+    if (params.get('chapterId')) {
+      loadChapter();
+    } else if (params.get('bookId')) {
+      loadDirectory(params.get('bookId')).then(function (toc) {
+        if (toc && toc.length) {
+          $('cv-chapter-id').value = toc[0].id;
+          loadChapter();
         }
       });
     }

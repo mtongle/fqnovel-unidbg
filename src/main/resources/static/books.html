@@ -3,54 +3,61 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#2A2A33">
 <title>fqnovel-unidbg · 已下载书籍</title>
-<link rel="stylesheet" href="/css/public.css?v=2.0.0">
-<style>
-/* F28 去重:.books-grid/.book-card 家族已由 public.css(v2) 提供,仅保留本页专属章节列表样式 */
-.chapter-list { max-height: 400px; overflow-y: auto; }
-.chapter-item { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--border-light); font-size: 0.82rem; }
-.chapter-item:last-child { border-bottom: none; }
-.detail-empty { text-align: center; padding: 40px; color: var(--text-muted); }
-
-</style>
+<link rel="icon" href="/css/icons.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/public.css?v=3.0.0">
+<script>
+  (function () {
+    try {
+      var t = localStorage.getItem('theme');
+      var dark = t === 'dark' || (!t && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    } catch (e) {}
+  })();
+</script>
 </head>
 <body>
 
-<button class="public-mobile-menu-toggle" id="mobile-menu-toggle" aria-label="Toggle menu">☰</button>
-<button class="public-theme-toggle" id="themeToggle" onclick="toggleTheme()" title="切换主题">✦</button>
+<a class="skip-link" href="#main-content">跳到主要内容</a>
+<button class="public-mobile-menu-toggle" id="mobile-menu-toggle" type="button" aria-label="打开导航菜单" aria-expanded="false">☰</button>
+<button class="public-theme-toggle" type="button" data-theme-toggle aria-label="切换主题" aria-pressed="false" title="切换主题">
+  <svg class="ic" aria-hidden="true"><use href="/css/icons.svg#icon-sun"/></svg>
+</button>
 
 <aside class="public-sidebar">
   <div class="public-sidebar-header">
     <h1>fqnovel-unidbg</h1>
     <span class="public-sidebar-subtitle">公开面板</span>
   </div>
-  <nav class="public-sidebar-nav">
-    <a href="/dashboard.html" class="public-nav-item" data-section="dashboard"><span class="public-nav-icon"><svg class="ic"><use href="/css/icons.svg#icon-dashboard"/></svg></span>概览仪表盘</a>
-    <a href="/search.html" class="public-nav-item" data-section="book-search"><span class="public-nav-icon"><svg class="ic"><use href="/css/icons.svg#icon-search"/></svg></span>书籍搜索</a>
-    <a href="/reader.html" class="public-nav-item" data-section="chapter-viewer"><span class="public-nav-icon"><svg class="ic"><use href="/css/icons.svg#icon-book"/></svg></span>章节阅读</a>
-    <a href="/comments.html" class="public-nav-item" data-section="comment-viewer"><span class="public-nav-icon"><svg class="ic"><use href="/css/icons.svg#icon-comment"/></svg></span>段评查询</a>
-    <a href="/download.html" class="public-nav-item" data-section="download"><span class="public-nav-icon"><svg class="ic"><use href="/css/icons.svg#icon-download"/></svg></span>全本下载</a>
-    <a href="/books.html" class="public-nav-item active" data-section="books"><span class="public-nav-icon"><svg class="ic"><use href="/css/icons.svg#icon-book"/></svg></span>已下载书籍</a>
-    <a href="/api.html" class="public-nav-item" data-section="api"><span class="public-nav-icon"><svg class="ic"><use href="/css/icons.svg#icon-api"/></svg></span>API 文档</a>
+  <nav class="public-sidebar-nav" aria-label="公开页面导航">
+    <a href="/dashboard.html" class="public-nav-item"><span class="public-nav-icon"><svg class="ic" aria-hidden="true"><use href="/css/icons.svg#icon-dashboard"/></svg></span>概览仪表盘</a>
+    <a href="/search.html" class="public-nav-item"><span class="public-nav-icon"><svg class="ic" aria-hidden="true"><use href="/css/icons.svg#icon-search"/></svg></span>书籍搜索</a>
+    <a href="/reader.html" class="public-nav-item"><span class="public-nav-icon"><svg class="ic" aria-hidden="true"><use href="/css/icons.svg#icon-book"/></svg></span>章节阅读</a>
+    <a href="/comments.html" class="public-nav-item"><span class="public-nav-icon"><svg class="ic" aria-hidden="true"><use href="/css/icons.svg#icon-comment"/></svg></span>段评查询</a>
+    <a href="/download.html" class="public-nav-item"><span class="public-nav-icon"><svg class="ic" aria-hidden="true"><use href="/css/icons.svg#icon-download"/></svg></span>全本下载</a>
+    <a href="/books.html" class="public-nav-item active" aria-current="page"><span class="public-nav-icon"><svg class="ic" aria-hidden="true"><use href="/css/icons.svg#icon-book"/></svg></span>已下载书籍</a>
+    <a href="/api.html" class="public-nav-item"><span class="public-nav-icon"><svg class="ic" aria-hidden="true"><use href="/css/icons.svg#icon-api"/></svg></span>API 文档</a>
   </nav>
   <div class="public-sidebar-footer">
-    <a href="/admin/dashboard.html" class="btn btn-sm btn-outline" style="width:100%;display:flex;text-decoration:none;gap:6px;">← 返回管理后台</a>
+    <a href="/admin/dashboard.html" class="btn btn-sm btn-outline public-sidebar-admin">← 返回管理后台</a>
   </div>
 </aside>
 
-<main class="public-content">
-  <section class="section active" style="display:block;">
-    <div class="section-header">
-      <div class="section-header-main">
-        <h2><svg class="ic"><use href="/css/icons.svg#icon-book"/></svg> 已下载书籍</h2>
-        <p class="section-header-desc">管理本地已下载的书籍,查看章节与下载进度</p>
+<main class="public-content" id="main-content">
+  <section class="content-wrap">
+    <div class="page-head">
+      <div>
+        <h1><svg class="ic" aria-hidden="true"><use href="/css/icons.svg#icon-book"/></svg> 已下载书籍</h1>
+        <p class="page-desc">管理本地已下载的书籍，查看章节与下载进度</p>
       </div>
-      <div class="section-header-actions">
-        <button class="btn btn-sm" id="btn-refresh-books"><svg class="ic"><use href="/css/icons.svg#icon-refresh"/></svg> 刷新</button>
+      <div class="toolbar">
+        <button class="btn btn-sm" id="btn-refresh-books" type="button">
+          <svg class="ic" aria-hidden="true"><use href="/css/icons.svg#icon-refresh"/></svg> 刷新
+        </button>
       </div>
     </div>
 
-    <!-- 统计 -->
     <div class="card mb-12">
       <div class="card-body">
         <div class="pool-stats" id="books-stats">
@@ -61,75 +68,91 @@
       </div>
     </div>
 
-    <!-- 书籍网格 -->
     <div class="card">
       <div class="card-header">✦ 书籍列表</div>
-      <div class="card-body" id="books-grid-area">
-        <div class="detail-empty">✦ 正在加载...</div>
+      <div class="card-body" id="books-grid-area" aria-live="polite">
+        <div class="state-block"><div class="state-icon" aria-hidden="true">✦</div><div class="state-title">正在加载…</div></div>
       </div>
     </div>
   </section>
 </main>
 
 <div class="toast-container" id="toast-container"></div>
-<div class="loading-overlay hidden" id="loading-overlay">
-  <div class="loading-spinner"></div>
+<div class="loading-overlay hidden" id="loading-overlay" aria-hidden="true">
+  <div class="loading-spinner" role="status" aria-label="加载中"></div>
 </div>
 
-<script src="/js/public.js?v=2.0.0"></script>
+<script src="/js/public.js?v=3.0.0"></script>
 <script>
-(function(){
-  var _allBooks = [];
+(function () {
+  'use strict';
 
   async function refreshBooks() {
-    // T9 骨架屏:加载期替换占位
-    showSkeleton($('books-grid-area'), 4, 'block');
+    var area = $('books-grid-area');
+    showSkeleton(area, 4, 'card');
     showLoading();
     try {
-      var resp = await fetch('/api/fullbook/check-all-status');
-      var result = await resp.json();
-      if (!result || !result.success) { showToast((result&&result.message)||'获取数据失败', 'error'); return; }
+      var result = await apiGet('/api/fullbook/check-all-status', null, { timeout: 20000 });
+      if (!result || !result.success) {
+        showToast((result && result.message) || '获取数据失败', 'error');
+        renderError(area, '获取数据失败', (result && result.message) || '请稍后重试', refreshBooks);
+        return;
+      }
       renderBooks(result.books);
-    } catch(e) { showToast('刷新失败: '+e.message, 'error'); renderEmpty($('books-grid-area'), '加载失败', '点击右上角「刷新」重试', '✕'); }
-    finally { hideLoading(); }
+    } catch (e) {
+      showToast('刷新失败: ' + e.message, 'error');
+      renderError(area, '加载失败', '点击重试或检查服务状态', refreshBooks);
+    } finally {
+      hideLoading();
+    }
   }
 
   function renderBooks(data) {
-    if (!data) { renderEmpty($('books-grid-area'), '暂无数据', '可前往「全本下载」页发起下载', '✦'); return; }
+    var area = $('books-grid-area');
+    if (!data) {
+      renderEmpty(area, '暂无数据', '可前往「全本下载」页发起下载', '✦');
+      return;
+    }
 
     var allBooks = (data.completeBooks || []).concat(data.incompleteBookList || []);
-    _allBooks = allBooks;
-
     $('books-total').textContent = data.totalBooks || 0;
     $('books-complete').textContent = (data.completeBooks || []).length;
     $('books-incomplete').textContent = data.incompleteBooks || 0;
 
-    if (!allBooks.length) { renderEmpty($('books-grid-area'), '暂无已下载的书籍', '可前往「全本下载」页发起下载', '✦'); return; }
+    if (!allBooks.length) {
+      renderEmpty(area, '暂无已下载的书籍', '可前往「全本下载」页发起下载', '✦');
+      return;
+    }
 
-    var html = '<div class="books-grid">' + allBooks.map(function(b){
+    area.innerHTML = '<div class="books-grid">' + allBooks.map(function (b) {
       var pct = b.progress != null ? Math.round(b.progress) : 0;
-      var completed = b.completed ? true : false;
-      var barColor = completed ? 'var(--accent-green)' : (pct>0?'var(--accent-gold)':'var(--text-muted)');
-      var statusBadge = completed ? '<span class="badge badge-green">已完成</span>' : '<span class="badge badge-gold">' + pct + '%</span>';
-      return '<div class="book-card" data-book-id="'+escapeHtml(b.bookId)+'">' +
-        '<div class="book-card-name">' + escapeHtml(b.bookName||'未命名书籍') + '</div>' +
-        '<div class="book-card-meta" style="font-family:var(--font-mono);font-size:0.7rem;">' + escapeHtml(b.bookId) + '</div>' +
+      var completed = !!b.completed;
+      var fillClass = completed ? 'progress-fill complete' : 'progress-fill';
+      var statusBadge = completed
+        ? '<span class="badge badge-green">已完成</span>'
+        : '<span class="badge badge-gold">' + pct + '%</span>';
+      return '<article class="book-card" data-book-id="' + escapeHtml(b.bookId) + '">' +
+        '<div class="book-card-name">' + escapeHtml(b.bookName || '未命名书籍') + '</div>' +
+        '<div class="book-card-meta text-mono">ID: ' + escapeHtml(b.bookId) + '</div>' +
         '<div class="book-card-meta">' + statusBadge + '</div>' +
-        '<div class="book-card-progress"><div class="progress-bar" style="height:6px;"><div class="progress-fill" style="width:'+pct+'%;background:'+barColor+';"></div></div></div>' +
-        '<div class="book-card-stats"><span>已下载: <strong>' + (b.downloadedChapters!=null?b.downloadedChapters:'?') + '</strong></span><span>总章节: <strong>' + (b.totalChapters!=null?b.totalChapters:'?') + '</strong></span></div>' +
+        '<div class="book-card-progress">' +
+          '<div class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '" aria-label="下载进度 ' + pct + '%">' +
+            '<div class="' + fillClass + '" style="width:' + pct + '%"></div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="book-card-stats"><span>已下载: <strong>' + (b.downloadedChapters != null ? b.downloadedChapters : '?') + '</strong></span><span>总章节: <strong>' + (b.totalChapters != null ? b.totalChapters : '?') + '</strong></span></div>' +
         '<div class="book-card-actions">' +
-        '<button class="btn btn-sm btn-primary show-chapters-btn" data-book-id="'+encodeURIComponent(b.bookId)+'" data-book-name="'+escapeHtml(b.bookName||'')+'"><svg class="ic"><use href="/css/icons.svg#icon-clipboard"/></svg> 查看章节</button>' +
-        '<button class="btn btn-sm btn-outline" onclick="window.location.href=\'/download.html\'"><svg class="ic"><use href="/css/icons.svg#icon-download"/></svg> 下载管理</button>' +
-        '<button class="btn btn-sm btn-danger delete-book-btn" data-book-id="'+encodeURIComponent(b.bookId)+'">删除</button></div></div>';
+          '<button type="button" class="btn btn-sm btn-primary show-chapters-btn" data-book-id="' + encodeURIComponent(b.bookId) + '" data-book-name="' + escapeHtml(b.bookName || '') + '"><svg class="ic" aria-hidden="true"><use href="/css/icons.svg#icon-clipboard"/></svg> 查看章节</button>' +
+          '<a href="/download.html" class="btn btn-sm btn-outline"><svg class="ic" aria-hidden="true"><use href="/css/icons.svg#icon-download"/></svg> 下载管理</a>' +
+          '<button type="button" class="btn btn-sm btn-danger delete-book-btn" data-book-id="' + encodeURIComponent(b.bookId) + '">删除</button>' +
+        '</div></article>';
     }).join('') + '</div>';
 
-    $('books-grid-area').innerHTML = html;
-
-    $('books-grid-area').querySelectorAll('.show-chapters-btn').forEach(function(btn){
-      btn.addEventListener('click', function(e){ e.stopPropagation(); showChapters(this.dataset.bookId, this.dataset.bookName); });
+    area.querySelectorAll('.show-chapters-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () { showChapters(this.dataset.bookId, this.dataset.bookName); });
     });
-    $('books-grid-area').querySelectorAll('.delete-book-btn').forEach(function(btn){
-      btn.addEventListener('click', function(e){ e.stopPropagation(); deleteBook(this.dataset.bookId); });
+    area.querySelectorAll('.delete-book-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () { deleteBook(this.dataset.bookId); });
     });
   }
 
@@ -137,33 +160,58 @@
     if (!bookId) return;
     showLoading();
     try {
-      var resp = await fetch('/api/fullbook/chapters/' + encodeURIComponent(bookId));
-      if (!resp.ok) { showToast('获取章节列表失败', 'error'); return; }
-      var chapters = await resp.json();
+      var chapters = await apiGet('/api/fullbook/chapters/' + encodeURIComponent(bookId), null, { timeout: 15000 });
       if (!chapters || !chapters.length) { showToast('该书籍暂无已下载章节', 'info'); return; }
       renderChapterModal(bookId, bookName, chapters);
-    } catch(e) { showToast('获取章节列表失败: ' + e.message, 'error'); }
-    finally { hideLoading(); }
+    } catch (e) {
+      showToast('获取章节列表失败: ' + e.message, 'error');
+    } finally {
+      hideLoading();
+    }
   }
 
   function renderChapterModal(bookId, bookName, chapters) {
+    var previousFocus = document.activeElement;
     var overlay = document.createElement('div');
-    overlay.className = 'confirm-overlay';
-    var tableRows = chapters.map(function(ch, idx){
-      var hasContent = ch.txtContent || ch.rawContent ? true : false;
-      return '<div class="chapter-item"><span>' + (idx+1) + '. ' + escapeHtml(ch.title||'无标题') + '</span><span>' +
-        (ch.wordCount ? '<span style="color:var(--text-muted);margin-right:12px;">'+formatWordCount(ch.wordCount)+'</span>' : '') +
-        (hasContent ? '<span class="badge badge-green" style="font-size:0.6rem;">已下载</span>' : '') +
+    overlay.className = 'modal-overlay';
+    var rows = chapters.map(function (ch, idx) {
+      var hasContent = !!(ch.txtContent || ch.rawContent);
+      return '<div class="chapter-item"><span class="chapter-item-name">' + (idx + 1) + '. ' + escapeHtml(ch.title || '无标题') + '</span><span class="chapter-item-meta">' +
+        (ch.wordCount ? '<span class="text-muted">' + escapeHtml(formatWordCount(ch.wordCount)) + '</span>' : '') +
+        (hasContent ? '<span class="badge badge-green">已下载</span>' : '') +
         '</span></div>';
     }).join('');
-    overlay.innerHTML = '<div class="confirm-dialog" style="max-width:640px;width:90vw;">' +
-      '<h3><svg class="ic"><use href="/css/icons.svg#icon-clipboard"/></svg> '+escapeHtml(bookName||bookId)+'</h3>' +
-      '<p style="margin-bottom:8px;">已下载 '+chapters.length+' 章</p>' +
-      '<div class="chapter-list">'+tableRows+'</div>' +
-      '<div class="confirm-actions" style="margin-top:12px;"><button class="btn" id="chapters-close-btn">关闭</button></div></div>';
+    overlay.innerHTML = '<div class="modal modal-lg" role="dialog" aria-modal="true" aria-labelledby="chapter-modal-title">' +
+      '<div class="modal-header"><span id="chapter-modal-title"><svg class="ic" aria-hidden="true"><use href="/css/icons.svg#icon-clipboard"/></svg> ' + escapeHtml(bookName || bookId) + '</span>' +
+      '<button type="button" class="modal-close" aria-label="关闭">&times;</button></div>' +
+      '<div class="modal-body"><p class="text-muted mb-8">已下载 ' + chapters.length + ' 章</p><div class="chapter-list">' + rows + '</div></div>' +
+      '<div class="modal-footer"><button type="button" class="btn" data-close>关闭</button></div></div>';
     document.body.appendChild(overlay);
-    qs('#chapters-close-btn', overlay).addEventListener('click', function(){ overlay.remove(); });
-    overlay.addEventListener('click', function(e){ if (e.target === overlay) overlay.remove(); });
+    document.body.classList.add('modal-open');
+
+    var closeBtn = overlay.querySelector('.modal-close');
+    function close() {
+      document.removeEventListener('keydown', onKey, true);
+      document.body.classList.remove('modal-open');
+      if (overlay.parentNode) overlay.remove();
+      if (previousFocus && previousFocus.focus) {
+        try { previousFocus.focus(); } catch (e) { /* ignore */ }
+      }
+    }
+    function onKey(e) {
+      if (e.key === 'Escape') { e.preventDefault(); close(); return; }
+      if (e.key !== 'Tab') return;
+      var list = overlay.querySelectorAll('button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])');
+      if (!list.length) return;
+      var first = list[0], last = list[list.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    }
+    document.addEventListener('keydown', onKey, true);
+    closeBtn.addEventListener('click', close);
+    overlay.querySelector('[data-close]').addEventListener('click', close);
+    overlay.addEventListener('click', function (e) { if (e.target === overlay) close(); });
+    closeBtn.focus();
   }
 
   async function deleteBook(bookId) {
@@ -172,33 +220,28 @@
     if (!ok) return;
     showLoading();
     try {
-      var resp = await fetch('/api/fullbook/chapters/' + bookId, { method: 'DELETE' });
-      var result = await resp.json();
-      if (result.success) { showToast('删除成功', 'success'); refreshBooks(); }
-      else showToast(result.message||'删除失败', 'error');
-    } catch(e) { showToast('删除失败: '+e.message, 'error'); }
-    finally { hideLoading(); }
+      var result = await apiDelete('/api/fullbook/chapters/' + encodeURIComponent(bookId), { timeout: 15000 });
+      if (result && result.success) {
+        showToast('删除成功', 'success');
+        refreshBooks();
+      } else {
+        showToast((result && result.message) || '删除失败', 'error');
+      }
+    } catch (e) {
+      showToast('删除失败: ' + e.message, 'error');
+    } finally {
+      hideLoading();
+    }
   }
 
-  document.addEventListener('DOMContentLoaded', function() {
+  document.addEventListener('DOMContentLoaded', function () {
     refreshBooks();
-    $('btn-refresh-books').addEventListener('click', refreshBooks);
+    $('btn-refresh-books').addEventListener('click', function () {
+      withBusy(this, refreshBooks);
+    });
     var params = new URLSearchParams(location.search);
     var bid = params.get('bookId');
-    if (bid) setTimeout(function(){ showChapters(bid, ''); }, 500);
-
-    // Mobile sidebar toggle
-    var menuBtn = $('mobile-menu-toggle');
-    var sidebar = document.querySelector('.public-sidebar');
-    if (menuBtn && sidebar) {
-      menuBtn.addEventListener('click', function() { sidebar.classList.toggle('open'); });
-      document.addEventListener('click', function(e) {
-        if (window.innerWidth <= 768 && sidebar.classList.contains('open') &&
-            !sidebar.contains(e.target) && e.target !== menuBtn) {
-          sidebar.classList.remove('open');
-        }
-      });
-    }
+    if (bid) setTimeout(function () { showChapters(bid, ''); }, 400);
   });
 })();
 </script>
