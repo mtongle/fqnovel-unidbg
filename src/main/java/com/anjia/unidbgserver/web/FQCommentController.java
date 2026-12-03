@@ -11,7 +11,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
@@ -30,9 +29,8 @@ public class FQCommentController {
         log.debug("段评回复列表请求 - commentId: {}, chapterId: {}",
                 request.getCommentId(), request.getChapterId());
 
-        if (request.getCommentId() == null || request.getCommentId().trim().isEmpty()) {
-            return CompletableFuture.completedFuture(
-                FQNovelResponse.error("评论ID不能为空"));
+        if (ParamValidator.isBlank(request.getCommentId())) {
+            return FQResponses.fail("评论ID不能为空");
         }
 
         return fqCommentService.getReplyList(request);
@@ -44,9 +42,8 @@ public class FQCommentController {
 
         log.debug("段评统计请求 - chapterId: {}", request.getChapterId());
 
-        if (request.getChapterId() == null || request.getChapterId().trim().isEmpty()) {
-            return CompletableFuture.completedFuture(
-                FQNovelResponse.error("章节ID不能为空"));
+        if (ParamValidator.isBlank(request.getChapterId())) {
+            return FQResponses.fail("章节ID不能为空");
         }
 
         return fqCommentService.getCommentIdeaList(request);
@@ -59,14 +56,12 @@ public class FQCommentController {
         log.debug("段评详情请求 - chapterId: {}, paraIndex: {}",
                 request.getChapterId(), request.getParaIndex());
 
-        if (request.getChapterId() == null || request.getChapterId().trim().isEmpty()) {
-            return CompletableFuture.completedFuture(
-                FQNovelResponse.error("章节ID不能为空"));
+        if (ParamValidator.isBlank(request.getChapterId())) {
+            return FQResponses.fail("章节ID不能为空");
         }
 
-        if (request.getBookId() == null || request.getBookId().trim().isEmpty()) {
-            return CompletableFuture.completedFuture(
-                FQNovelResponse.error("书籍ID不能为空"));
+        if (ParamValidator.isBlank(request.getBookId())) {
+            return FQResponses.fail("书籍ID不能为空");
         }
 
         return fqCommentService.getCommentList(request);
@@ -74,10 +69,6 @@ public class FQCommentController {
 
     @GetMapping("/health")
     public Map<String, Object> health() {
-        Map<String, Object> healthStatus = new HashMap<>();
-        healthStatus.put("status", "UP");
-        healthStatus.put("service", "FQComment Service");
-        healthStatus.put("timestamp", System.currentTimeMillis());
-        return healthStatus;
+        return ApiResponses.health("FQComment Service");
     }
 }

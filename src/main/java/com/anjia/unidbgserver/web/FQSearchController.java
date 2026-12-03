@@ -1,6 +1,10 @@
 package com.anjia.unidbgserver.web;
 
-import com.anjia.unidbgserver.dto.*;
+import com.anjia.unidbgserver.dto.FQDirectoryRequest;
+import com.anjia.unidbgserver.dto.FQDirectoryResponse;
+import com.anjia.unidbgserver.dto.FQNovelResponse;
+import com.anjia.unidbgserver.dto.FQSearchRequest;
+import com.anjia.unidbgserver.dto.FQSearchResponse;
 import com.anjia.unidbgserver.service.FQSearchService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,6 +21,10 @@ import java.util.concurrent.CompletableFuture;
 @RestController
 @RequestMapping(path = "/api/fqsearch", produces = MediaType.APPLICATION_JSON_VALUE)
 public class FQSearchController {
+
+    /** count 允许范围（含边界），与搜索接口上游限制一致 */
+    private static final int MIN_COUNT = 1;
+    private static final int MAX_COUNT = 50;
 
     @Autowired
     private FQSearchService fqSearchService;
@@ -42,27 +50,9 @@ public class FQSearchController {
         log.debug("搜索书籍请求(GET) - query: {}, tabType: {}, offset: {}, count: {}, searchId: {}",
                 query, tabType, offset, count, searchId);
 
-        if (query == null || query.trim().isEmpty()) {
-            return CompletableFuture.completedFuture(
-                FQNovelResponse.error("搜索关键词不能为空")
-            );
-        }
-
-        if (tabType == null) {
-            return CompletableFuture.completedFuture(
-                FQNovelResponse.error("搜索类型tabType不能为空")
-            );
-        }
-
-        if (count == null || count < 1 || count > 50) {
-            return CompletableFuture.completedFuture(
-                FQNovelResponse.error("count 必须在 1-50 之间")
-            );
-        }
-        if (offset == null || offset < 0) {
-            return CompletableFuture.completedFuture(
-                FQNovelResponse.error("offset 不能为负数")
-            );
+        String error = validateSearchParams(query, tabType, count, offset);
+        if (error != null) {
+            return FQResponses.fail(error);
         }
 
         // 构建搜索请求
@@ -93,27 +83,10 @@ public class FQSearchController {
         log.debug("搜索书籍请求(POST) - query: {}, tabType: {}, searchId: {}",
                 searchRequest.getQuery(), searchRequest.getTabType(), searchRequest.getSearchId());
 
-        if (searchRequest.getQuery() == null || searchRequest.getQuery().trim().isEmpty()) {
-            return CompletableFuture.completedFuture(
-                FQNovelResponse.error("搜索关键词不能为空")
-            );
-        }
-
-        if (searchRequest.getTabType() == null) {
-            return CompletableFuture.completedFuture(
-                FQNovelResponse.error("搜索类型tabType不能为空")
-            );
-        }
-
-        if (searchRequest.getCount() == null || searchRequest.getCount() < 1 || searchRequest.getCount() > 50) {
-            return CompletableFuture.completedFuture(
-                FQNovelResponse.error("count 必须在 1-50 之间")
-            );
-        }
-        if (searchRequest.getOffset() != null && searchRequest.getOffset() < 0) {
-            return CompletableFuture.completedFuture(
-                FQNovelResponse.error("offset 不能为负数")
-            );
+        String error = validateSearchParams(searchRequest.getQuery(), searchRequest.getTabType(),
+                searchRequest.getCount(), searchRequest.getOffset());
+        if (error != null) {
+            return FQResponses.fail(error);
         }
 
         // 设置passback与offset相同
@@ -137,10 +110,8 @@ public class FQSearchController {
 
         log.debug("获取书籍目录请求(GET) - bookId: {}", bookId);
 
-        if (bookId == null || bookId.trim().isEmpty()) {
-            return CompletableFuture.completedFuture(
-                FQNovelResponse.error("书籍ID不能为空")
-            );
+        if (ParamValidator.isBlank(bookId)) {
+            return FQResponses.fail("书籍ID不能为空");
         }
 
         // 构建目录请求
@@ -162,10 +133,8 @@ public class FQSearchController {
 
         log.debug("获取书籍目录请求(POST) - bookId: {}", directoryRequest.getBookId());
 
-        if (directoryRequest.getBookId() == null || directoryRequest.getBookId().trim().isEmpty()) {
-            return CompletableFuture.completedFuture(
-                FQNovelResponse.error("书籍ID不能为空")
-            );
+        if (ParamValidator.isBlank(directoryRequest.getBookId())) {
+            return FQResponses.fail("书籍ID不能为空");
         }
 
         return fqSearchService.getBookDirectory(directoryRequest);
@@ -183,10 +152,8 @@ public class FQSearchController {
 
         log.debug("快速搜索请求 - query: {}", query);
 
-        if (query == null || query.trim().isEmpty()) {
-            return CompletableFuture.completedFuture(
-                FQNovelResponse.error("搜索关键词不能为空")
-            );
+        if (ParamValidator.isBlank(query)) {
+            return FQResponses.fail("搜索关键词不能为空");
         }
 
         // 使用默认参数进行搜索（tabType=3 书籍搜索，与 GET/POST /books 语义一致）
@@ -211,10 +178,8 @@ public class FQSearchController {
 
         log.debug("获取书籍章节列表请求 - bookId: {}", bookId);
 
-        if (bookId == null || bookId.trim().isEmpty()) {
-            return CompletableFuture.completedFuture(
-                FQNovelResponse.error("书籍ID不能为空")
-            );
+        if (ParamValidator.isBlank(bookId)) {
+            return FQResponses.fail("书籍ID不能为空");
         }
 
         // 构建目录请求
@@ -223,5 +188,26 @@ public class FQSearchController {
         directoryRequest.setNeedVersion(false); // 简化请求不需要版本信息
 
         return fqSearchService.getBookDirectory(directoryRequest);
+    }
+
+    /**
+     * 搜索参数统一校验（GET/POST 共用，保证两入口错误文案与规则一致）。
+     *
+     * @return 错误信息；参数合法返回 null
+     */
+    private static String validateSearchParams(String query, Integer tabType, Integer count, Integer offset) {
+        if (ParamValidator.isBlank(query)) {
+            return "搜索关键词不能为空";
+        }
+        if (tabType == null) {
+            return "搜索类型tabType不能为空";
+        }
+        if (count == null || count < MIN_COUNT || count > MAX_COUNT) {
+            return "count 必须在 " + MIN_COUNT + "-" + MAX_COUNT + " 之间";
+        }
+        if (offset != null && offset < 0) {
+            return "offset 不能为负数";
+        }
+        return null;
     }
 }

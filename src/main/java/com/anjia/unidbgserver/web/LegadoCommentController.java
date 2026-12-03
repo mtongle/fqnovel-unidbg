@@ -25,12 +25,8 @@ public class LegadoCommentController {
     public CompletableFuture<LegadoCommentResponse> getComment(
         @RequestBody LegadoCommentRequest request) {
 
-        if (request.getBookId() == null || request.getBookId().trim().isEmpty()) {
-            throw new IllegalArgumentException("书籍ID不能为空");
-        }
-        if (request.getChapterId() == null || request.getChapterId().trim().isEmpty()) {
-            throw new IllegalArgumentException("章节ID不能为空");
-        }
+        ParamValidator.requireText(request.getBookId(), "书籍ID不能为空");
+        ParamValidator.requireText(request.getChapterId(), "章节ID不能为空");
         if (request.getParaIndex() == null) {
             throw new IllegalArgumentException("段落索引不能为空");
         }
