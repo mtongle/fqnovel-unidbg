@@ -5,6 +5,33 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v0.0.7] - 2026-12-03
+
+本版本为全面优化重构：后端并发/缓存/日志、Web 层异常体系、前台与 Admin 面板全部翻新。签名算法与所有既有 HTTP 端点契约（路径/参数/响应字段）保持不变。
+
+### Added
+- 测试从 91 个增至 232 个（+141）：service 层新增并发 single-flight、设备池轮询溢出、Redis 降级与批量删除、下载去重等用例；web 层新增统一异常体系与全部 controller 的 MockMvc 覆盖
+- 新增 `AdminMonitorController`：管理端监控与设备池接口从 `AdminController` 拆分（同 `/api/admin` 前缀，路径不变）
+- web 层 helper：`ApiResponses` / `ParamValidator` / `FQResponses` / `RequestHeaders`，统一响应构造与参数校验
+- 前台暗色模式（跟随系统 + 手动切换记忆）、移动端响应式布局、axe 无障碍扫描 0 violations
+- Admin 后台自含设计系统：墨/宣纸双主题、登录加载态与安全错误文案、配置页最小差异保存与脏状态提醒、设备页搜索/筛选与危险操作二次确认
+
+### Changed
+- 并发与线程池：消除「异步方法内等待另一异步任务」的池自锁（同步内核 + 统一 bizExecutor 边界）；`DevicePoolService` 轮询索引改 floorMod；全本下载按书 in-flight 去重、章节列表双重检查防击穿；`DeviceManagementService` 线程池有界化
+- 签名引擎外围（签名字节级不变）：`IdleFQ` 懒加载 + 启动预热，启动期 2 个引擎降为 1 个；签名缓存 single-flight 并发合并；签名缓存 TTL 30min → 120s（仅影响完全相同 URL+headers 的重放窗口）
+- `RedisService`：SET+SADD+EXPIRE 合并 pipeline、批量 DEL（500/批）、全链路 fail-soft——缓存故障降级 WARN 不再抛 500
+- `HttpClientConfig`：TCP_NODELAY / keepalive / 连接池参数可配，`@PreDestroy` 释放资源，关闭 HttpClient 内建重试（重试统一由 service 层控制）
+- 日志治理：logback 修复 CONSOLE appender 重复注册导致的整行日志×2；正常响应降 DEBUG、慢请求 WARN；初始化失败只记录一次
+- Web 层：错误响应统一为 `{success, message, status, path, timestamp}`（400/404/405/415/503 等，不泄漏堆栈）；业务错误契约保持 HTTP 200 + code=-1 不变；`AdminAuthFilter` 401 体同步统一
+- API.md 重写为 66 个端点的中文 HTTP API 参考（脚本对账 66/66）；`api.html` 同步重构并删除后端不存在的 `/api/img/proxy` 文档；SSR 页与全站静态资源版本升级 v3
+- pom：新增 `spring-boot-starter-validation`（启用 @Valid 校验）与 `commons-pool2`（使 `spring.redis.lettuce.pool.*` 配置真正生效）；版本号 0.0.5 → 0.0.7 对齐 tag
+
+### Fixed
+- 修复段评请求 query 参数与签名/Cookie 使用不同设备的错配
+- 修复管理端监控接口 Redis 探测连接泄漏与 signatureCache 空值 NPE
+- 修复设备轮询 `Integer.MIN_VALUE` 负索引导致的越界风险
+- 修复空目录静默返回 0 章（改为显式报错）
+
 ## [v0.0.6] - 2026-08-09
 
 ### Added
