@@ -6,7 +6,6 @@ import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
 
 import javax.annotation.Resource;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
@@ -29,9 +28,7 @@ public class FQEncryptController {
         String headers = request.get("headers");
 
         // 检查必需的参数
-        if (url == null || url.trim().isEmpty()) {
-            throw new IllegalArgumentException("URL参数不能为空");
-        }
+        ParamValidator.requireText(url, "URL参数不能为空");
 
         // headers可以为空，默认为空字符串
         if (headers == null) {
@@ -64,9 +61,7 @@ public class FQEncryptController {
         }
 
         // 检查必需的参数
-        if (url == null || url.trim().isEmpty()) {
-            throw new IllegalArgumentException("URL参数不能为空");
-        }
+        ParamValidator.requireText(url, "URL参数不能为空");
 
         log.debug("接收到FQ签名请求(Map格式) - URL: {}", url);
 
@@ -83,9 +78,7 @@ public class FQEncryptController {
         String url = request.get("url");
 
         // 检查必需的参数
-        if (url == null || url.trim().isEmpty()) {
-            throw new IllegalArgumentException("URL参数不能为空");
-        }
+        ParamValidator.requireText(url, "URL参数不能为空");
 
         log.debug("接收到FQ简化签名请求 - URL: {}", url);
 
@@ -100,9 +93,7 @@ public class FQEncryptController {
     @GetMapping("test")
     public CompletableFuture<Map<String, String>> testSignature(@RequestParam String url) {
         // 检查必需的参数
-        if (url == null || url.trim().isEmpty()) {
-            throw new IllegalArgumentException("URL参数不能为空");
-        }
+        ParamValidator.requireText(url, "URL参数不能为空");
 
         log.debug("接收到FQ测试签名请求 - URL: {}", url);
 
@@ -115,10 +106,6 @@ public class FQEncryptController {
      */
     @GetMapping("health")
     public Map<String, Object> health() {
-        Map<String, Object> healthStatus = new HashMap<>();
-        healthStatus.put("status", "UP");
-        healthStatus.put("service", "FQ Signature Service");
-        healthStatus.put("timestamp", System.currentTimeMillis());
-        return healthStatus;
+        return ApiResponses.health("FQ Signature Service");
     }
 }

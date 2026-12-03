@@ -23,8 +23,8 @@ public class SsrCommentController {
             @RequestParam Integer paraIndex,
             @RequestParam(required = false) String cursor) {
 
-        if (bookId == null || bookId.trim().isEmpty()
-                || chapterId == null || chapterId.trim().isEmpty()
+        if (ParamValidator.isBlank(bookId)
+                || ParamValidator.isBlank(chapterId)
                 || paraIndex == null || paraIndex < 0) {
             throw new IllegalArgumentException("bookId/chapterId/paraIndex 不能为空且 paraIndex 不能为负数");
         }
@@ -39,7 +39,8 @@ public class SsrCommentController {
             @RequestParam(required = false) String chapterId,
             @RequestParam(required = false) String cursor) {
 
-        if (commentId == null || commentId.trim().isEmpty()) {
+        if (ParamValidator.isBlank(commentId)) {
+            // 该接口被内联进 HTML 页面，错误以 HTML 片段返回，保持前端兼容
             return CompletableFuture.completedFuture("<div class=\"reply-error\">评论ID不能为空</div>");
         }
 

@@ -1,6 +1,9 @@
 package com.anjia.unidbgserver.web;
 
-import com.anjia.unidbgserver.dto.*;
+import com.anjia.unidbgserver.dto.FQCategoryCellResponse;
+import com.anjia.unidbgserver.dto.FQCategoryFrontResponse;
+import com.anjia.unidbgserver.dto.FQCategoryLandingResponse;
+import com.anjia.unidbgserver.dto.FQNovelResponse;
 import com.anjia.unidbgserver.service.FQDiscoveryService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,6 +23,10 @@ import java.util.concurrent.CompletableFuture;
 @RestController
 @RequestMapping(path = "/api/fqnovel/category", produces = MediaType.APPLICATION_JSON_VALUE)
 public class FQDiscoveryController {
+
+    /** limit 允许范围（含边界） */
+    private static final int MIN_LIMIT = 1;
+    private static final int MAX_LIMIT = 50;
 
     @Autowired
     private FQDiscoveryService discoveryService;
@@ -67,17 +74,14 @@ public class FQDiscoveryController {
 
         log.debug("获取分类书籍列表 - categoryId: {}, offset: {}, limit: {}, subCategoryId: {}, sortBy: {}",
                     categoryId, offset, limit, subCategoryId, sortBy);
-        if (categoryId == null || categoryId.trim().isEmpty()) {
-            return CompletableFuture.completedFuture(
-                    FQNovelResponse.error("分类ID不能为空"));
+        if (ParamValidator.isBlank(categoryId)) {
+            return FQResponses.fail("分类ID不能为空");
         }
-        if (limit < 1 || limit > 50) {
-            return CompletableFuture.completedFuture(
-                    FQNovelResponse.error("limit 必须在 1-50 之间"));
+        if (limit < MIN_LIMIT || limit > MAX_LIMIT) {
+            return FQResponses.fail("limit 必须在 " + MIN_LIMIT + "-" + MAX_LIMIT + " 之间");
         }
         if (offset < 0) {
-            return CompletableFuture.completedFuture(
-                    FQNovelResponse.error("offset 不能为负数"));
+            return FQResponses.fail("offset 不能为负数");
         }
         return discoveryService.getCategoryLandingPage(
                 categoryId.trim(), offset, limit,

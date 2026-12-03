@@ -3,30 +3,29 @@ package com.anjia.unidbgserver.web;
 import com.anjia.unidbgserver.config.AdminAuthFilter;
 import com.anjia.unidbgserver.service.ConfigManagementService;
 import com.anjia.unidbgserver.service.DeviceManagementService;
-import com.anjia.unidbgserver.service.DevicePoolService;
-import com.anjia.unidbgserver.service.FQEncryptServiceWorker;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cloud.context.refresh.ContextRefresher;
-import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.io.File;
-import java.lang.management.ManagementFactory;
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.regex.Pattern;
 
+/**
+ * 管理后台控制器：认证、配置读写/热重载、重启、健康检查与后台入口跳转。
+ *
+ * <p>运行监控与设备池管理见 {@link AdminMonitorController}。
+ * 所有 /api/admin/* 请求由 {@link AdminAuthFilter} 统一鉴权（/auth 与 /health 除外）。</p>
+ */
 @Slf4j
 @RestController
 @RequestMapping(path = "/api/admin", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -39,61 +38,43 @@ public class AdminController {
     private DeviceManagementService deviceManagementService;
 
     @Autowired
-    private DevicePoolService devicePoolService;
-
-    @Autowired(required = false)
-    private FQEncryptServiceWorker fqEncryptWorker;
-
-    @Autowired(required = false)
-    private RedisTemplate<String, String> redisTemplate;
-
-    @Autowired
     private AdminAuthFilter adminAuthFilter;
 
-    @Value("${application.http-client.connect-timeout-ms:5000}")
-    private int httpConnectTimeoutMs;
-
-    @Value("${application.http-client.read-timeout-ms:15000}")
-    private int httpReadTimeoutMs;
-
-    @Value("${application.http-client.max-connections:50}")
-    private int httpMaxConnections;
-
-    @Value("${application.http-client.max-connections-per-route:20}")
-    private int httpMaxConnectionsPerRoute;
+    @Autowired(required = false)
+    private ContextRefresher contextRefresher;
 
     /** 管理后台密码（必须通过环境变量/配置注入，无默认值） */
     @Value("${application.admin-password:}")
     private String adminPassword;
 
-    @Autowired(required = false)
-    private ContextRefresher contextRefresher;
+    /** 配置中需要脱敏的敏感键（匹配到即输出 ****） */
+    private static final Pattern SENSITIVE_KEYS = Pattern.compile(
+            "^(password|passwd|secret|token|api-key|api_key|access-key|access_key|cookie)$",
+            Pattern.CASE_INSENSITIVE);
 
     @PostMapping("/auth")
-    public ResponseEntity<Map<String, Object>> auth(@RequestBody Map<String, String> body) {
-        Map<String, Object> result = new LinkedHashMap<>();
+    public ResponseEntity<Map<String, Object>> auth(@RequestBody(required = false) Map<String, String> body) {
         if (adminPassword == null || adminPassword.isEmpty()) {
-            result.put("success", false);
-            result.put("message", "管理后台未配置密码，请通过环境变量 APPLICATION_ADMIN_PASSWORD 设置");
-            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(result);
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(ApiResponses.of(
+                    "success", false,
+                    "message", "管理后台未配置密码，请通过环境变量 APPLICATION_ADMIN_PASSWORD 设置"));
         }
         String password = body != null ? body.get("password") : null;
         if (password == null || password.trim().isEmpty()) {
-            result.put("success", false);
-            result.put("message", "密码不能为空");
-            return ResponseEntity.badRequest().body(result);
+            return ResponseEntity.badRequest()
+                .body(ApiResponses.of("success", false, "message", "密码不能为空"));
         }
         if (constantTimeEquals(password, adminPassword)) {
             // 认证成功 → 创建服务端令牌
             String token = adminAuthFilter.createToken();
-            result.put("success", true);
-            result.put("message", "认证成功");
-            result.put("token", token);
-            return ResponseEntity.ok(result);
+            return ResponseEntity.ok(ApiResponses.of(
+                "success", true,
+                "message", "认证成功",
+                "token", token));
         }
-        result.put("success", false);
-        result.put("message", "密码错误");
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(result);
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+            .body(ApiResponses.of("success", false, "message", "密码错误"));
     }
 
     /**
@@ -108,16 +89,8 @@ public class AdminController {
     @PostMapping("/logout")
     public ResponseEntity<Map<String, Object>> logout(@RequestHeader("X-Admin-Token") String token) {
         adminAuthFilter.removeToken(token);
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("success", true);
-        result.put("message", "已退出登录");
-        return ResponseEntity.ok(result);
+        return ResponseEntity.ok(ApiResponses.of("success", true, "message", "已退出登录"));
     }
-
-    /** 配置中需要脱敏的敏感键（匹配到即输出 ****） */
-    private static final java.util.regex.Pattern SENSITIVE_KEYS = java.util.regex.Pattern.compile(
-            "^(password|passwd|secret|token|api-key|api_key|access-key|access_key|cookie)$",
-            java.util.regex.Pattern.CASE_INSENSITIVE);
 
     @GetMapping("/config")
     public ResponseEntity<String> getConfig() {
@@ -158,24 +131,23 @@ public class AdminController {
 
     @PutMapping("/config")
     public ResponseEntity<Map<String, Object>> updateConfig(@RequestBody String yamlContent) {
+        if (yamlContent == null || yamlContent.trim().isEmpty()) {
+            return ResponseEntity.badRequest()
+                .body(ApiResponses.of("success", false, "message", "配置内容不能为空"));
+        }
         try {
             configManagementService.saveConfigFromYaml(yamlContent);
-            Map<String, Object> result = new HashMap<>();
-            result.put("success", true);
-            result.put("message", "配置已保存，可使用热重载或重启加载生效");
-            result.put("timestamp", System.currentTimeMillis());
-            return ResponseEntity.ok(result);
+            return ResponseEntity.ok(ApiResponses.of(
+                "success", true,
+                "message", "配置已保存，可使用热重载或重启加载生效",
+                "timestamp", System.currentTimeMillis()));
         } catch (IllegalArgumentException e) {
-            Map<String, Object> result = new HashMap<>();
-            result.put("success", false);
-            result.put("message", "YAML 格式无效: " + e.getMessage());
-            return ResponseEntity.badRequest().body(result);
+            return ResponseEntity.badRequest()
+                .body(ApiResponses.of("success", false, "message", "YAML 格式无效: " + e.getMessage()));
         } catch (Exception e) {
             log.error("保存配置失败", e);
-            Map<String, Object> result = new HashMap<>();
-            result.put("success", false);
-            result.put("message", "保存失败");
-            return ResponseEntity.internalServerError().body(result);
+            return ResponseEntity.internalServerError()
+                .body(ApiResponses.of("success", false, "message", "保存失败"));
         }
     }
 
@@ -183,125 +155,17 @@ public class AdminController {
     public CompletableFuture<ResponseEntity<Map<String, Object>>> restart() {
         return deviceManagementService.restartProject()
             .thenApply(success -> {
-                Map<String, Object> result = new HashMap<>();
-                result.put("success", success);
-                result.put("message", success ? "重启已触发" : "重启失败，请检查日志");
-                result.put("timestamp", System.currentTimeMillis());
-                if (success) {
-                    return ResponseEntity.ok(result);
-                }
-                return ResponseEntity.internalServerError().body(result);
+                Map<String, Object> body = ApiResponses.result(success,
+                        success ? "重启已触发" : "重启失败，请检查日志");
+                return success
+                    ? ResponseEntity.ok(body)
+                    : ResponseEntity.internalServerError().body(body);
             });
-    }
-
-    @GetMapping("/monitor")
-    public ResponseEntity<Map<String, Object>> monitor() {
-        Map<String, Object> data = new LinkedHashMap<>();
-
-        Runtime runtime = Runtime.getRuntime();
-        long totalMemory = runtime.totalMemory();
-        long freeMemory = runtime.freeMemory();
-        long maxMemory = runtime.maxMemory();
-        long usedMemory = totalMemory - freeMemory;
-
-        Map<String, Object> jvm = new LinkedHashMap<>();
-        jvm.put("totalMemory", totalMemory);
-        jvm.put("totalMemoryMB", totalMemory / 1024 / 1024);
-        jvm.put("freeMemory", freeMemory);
-        jvm.put("freeMemoryMB", freeMemory / 1024 / 1024);
-        jvm.put("maxMemory", maxMemory);
-        jvm.put("maxMemoryMB", maxMemory / 1024 / 1024);
-        jvm.put("usedMemory", usedMemory);
-        jvm.put("usedMemoryMB", usedMemory / 1024 / 1024);
-        jvm.put("memoryUsagePercent", maxMemory > 0 ? (int) (usedMemory * 100 / maxMemory) : 0);
-        jvm.put("availableProcessors", runtime.availableProcessors());
-        jvm.put("uptime", ManagementFactory.getRuntimeMXBean().getUptime());
-        double loadAvg = ManagementFactory.getOperatingSystemMXBean().getSystemLoadAverage();
-        jvm.put("systemLoadAverage", loadAvg < 0 ? "N/A" : String.format("%.2f", loadAvg));
-        data.put("jvm", jvm);
-
-        Map<String, Object> threads = new LinkedHashMap<>();
-        threads.put("activeCount", Thread.activeCount());
-        ThreadGroup rootGroup = Thread.currentThread().getThreadGroup();
-        while (rootGroup.getParent() != null) {
-            rootGroup = rootGroup.getParent();
-        }
-        threads.put("totalCount", rootGroup.activeCount());
-        data.put("threads", threads);
-
-        data.put("devicePool", devicePoolService.getPoolStatus());
-
-        if (fqEncryptWorker != null) {
-            try {
-                data.put("signatureCache", fqEncryptWorker.getCacheStats());
-            } catch (Exception e) {
-                data.put("signatureCache", Map.of("error", e.getMessage()));
-            }
-        }
-
-        Map<String, Object> redisInfo = new LinkedHashMap<>();
-        try {
-            if (redisTemplate != null && redisTemplate.getConnectionFactory() != null) {
-                String ping = redisTemplate.getConnectionFactory().getConnection().ping();
-                redisInfo.put("connected", true);
-                redisInfo.put("ping", ping);
-            } else {
-                redisInfo.put("connected", false);
-                redisInfo.put("message", "Redis 未配置或不可用");
-            }
-        } catch (Exception e) {
-            redisInfo.put("connected", false);
-            redisInfo.put("error", e.getMessage());
-        }
-        data.put("redis", redisInfo);
-
-        Map<String, Object> httpClient = new LinkedHashMap<>();
-        httpClient.put("connectTimeoutMs", httpConnectTimeoutMs);
-        httpClient.put("readTimeoutMs", httpReadTimeoutMs);
-        httpClient.put("maxConnections", httpMaxConnections);
-        httpClient.put("maxConnectionsPerRoute", httpMaxConnectionsPerRoute);
-        data.put("httpClient", httpClient);
-
-        Map<String, Object> disk = new LinkedHashMap<>();
-        try {
-            File root = new File(".");
-            long totalSpace = root.getTotalSpace();
-            long freeSpace = root.getFreeSpace();
-            long usableSpace = root.getUsableSpace();
-            disk.put("totalSpaceMB", totalSpace / 1024 / 1024);
-            disk.put("freeSpaceMB", freeSpace / 1024 / 1024);
-            disk.put("usableSpaceMB", usableSpace / 1024 / 1024);
-            disk.put("usedPercent", totalSpace > 0 ? (int)((totalSpace - freeSpace) * 100 / totalSpace) : 0);
-        } catch (Exception e) {
-            disk.put("error", e.getMessage());
-        }
-        data.put("disk", disk);
-
-        return ResponseEntity.ok(data);
-    }
-
-    @GetMapping("/device-pool")
-    public ResponseEntity<Map<String, Object>> devicePoolStatus() {
-        return ResponseEntity.ok(devicePoolService.getPoolStatus());
-    }
-
-    @PostMapping("/device-pool/rebuild")
-    public ResponseEntity<Map<String, Object>> rebuildDevicePool() {
-        devicePoolService.rebuildPool();
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("success", true);
-        result.put("message", "设备池已重建");
-        result.put("status", devicePoolService.getPoolStatus());
-        return ResponseEntity.ok(result);
     }
 
     @GetMapping("/health")
     public Map<String, Object> health() {
-        Map<String, Object> status = new HashMap<>();
-        status.put("status", "UP");
-        status.put("service", "Admin Management");
-        status.put("timestamp", System.currentTimeMillis());
-        return status;
+        return ApiResponses.health("Admin Management");
     }
 
     @GetMapping(path = "", produces = MediaType.TEXT_HTML_VALUE)
@@ -313,51 +177,23 @@ public class AdminController {
 
     @PostMapping("/refresh")
     public ResponseEntity<Map<String, Object>> refreshConfig() {
-        Map<String, Object> result = new LinkedHashMap<>();
         if (contextRefresher == null) {
-            result.put("success", false);
-            result.put("message", "ContextRefresher 不可用，请检查 spring-cloud-context 依赖");
-            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(result);
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(ApiResponses.of(
+                    "success", false,
+                    "message", "ContextRefresher 不可用，请检查 spring-cloud-context 依赖"));
         }
         try {
             Set<String> changedKeys = contextRefresher.refresh();
-            result.put("success", true);
-            result.put("message", "配置已热重载");
-            result.put("changedKeys", changedKeys);
-            result.put("timestamp", System.currentTimeMillis());
-            return ResponseEntity.ok(result);
+            return ResponseEntity.ok(ApiResponses.of(
+                "success", true,
+                "message", "配置已热重载",
+                "changedKeys", changedKeys,
+                "timestamp", System.currentTimeMillis()));
         } catch (Exception e) {
             log.error("热重载失败", e);
-            result.put("success", false);
-            result.put("message", "热重载失败");
-            return ResponseEntity.internalServerError().body(result);
+            return ResponseEntity.internalServerError()
+                .body(ApiResponses.of("success", false, "message", "热重载失败"));
         }
-    }
-
-    @PostMapping("/device-pool/remove")
-    public ResponseEntity<Map<String, Object>> removeDevice(@RequestParam String deviceId) {
-        Map<String, Object> result = new LinkedHashMap<>();
-        if (deviceId == null || deviceId.trim().isEmpty()) {
-            result.put("success", false);
-            result.put("message", "deviceId 不能为空");
-            return ResponseEntity.badRequest().body(result);
-        }
-        boolean removed = devicePoolService.removeDeviceById(deviceId.trim());
-        result.put("success", removed);
-        result.put("message", removed ? "设备已移除" : "未找到设备或设备池未启用");
-        if (removed) {
-            result.put("status", devicePoolService.getPoolStatus());
-        }
-        return ResponseEntity.ok(result);
-    }
-
-    @PostMapping("/device-pool/add")
-    public ResponseEntity<Map<String, Object>> addDevice() {
-        Map<String, Object> result = new LinkedHashMap<>();
-        boolean added = devicePoolService.addDevice();
-        result.put("success", added);
-        result.put("message", added ? "设备已添加" : "设备池已满或添加失败");
-        result.put("status", devicePoolService.getPoolStatus());
-        return ResponseEntity.ok(result);
     }
 }
