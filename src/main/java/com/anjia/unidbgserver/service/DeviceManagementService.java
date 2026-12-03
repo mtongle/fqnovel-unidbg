@@ -16,7 +16,10 @@ import java.nio.file.Paths;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * 设备管理服务
@@ -40,11 +43,30 @@ public class DeviceManagementService {
     @Value("${spring.config.location:classpath:application.yml}")
     private String configLocation;
 
-    private final ExecutorService executorService = Executors.newFixedThreadPool(2);
+    /**
+     * 设备注册/配置更新专用线程池。
+     *
+     * 原实现 Executors.newFixedThreadPool(2) 使用无界队列 + 非守护线程：
+     * 队列可无限堆积，且线程不会随容器关闭退出。这里改为有界队列 + 守护线程 +
+     * 命名前缀，队列满时由调用线程执行（降级而非丢弃）。
+     */
+    private final ExecutorService executorService = new ThreadPoolExecutor(
+            2, 4, 60L, TimeUnit.SECONDS,
+            new LinkedBlockingQueue<>(100),
+            new java.util.concurrent.ThreadFactory() {
+                private final AtomicInteger seq = new AtomicInteger(1);
+                @Override
+                public Thread newThread(Runnable r) {
+                    Thread t = new Thread(r, "device-mgmt-" + seq.getAndIncrement());
+                    t.setDaemon(true);
+                    return t;
+                }
+            },
+            new ThreadPoolExecutor.CallerRunsPolicy());
 
     @PreDestroy
     public void shutdown() {
-        executorService.shutdown();
+        executorService.shutdownNow();
     }
 
     /**

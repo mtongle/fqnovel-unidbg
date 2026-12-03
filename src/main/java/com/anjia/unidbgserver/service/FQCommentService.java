@@ -14,13 +14,11 @@ import org.springframework.web.client.RestTemplate;
 import javax.annotation.Resource;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 
 @Slf4j
 @Service
 public class FQCommentService {
-
-    @Resource(name = "fqEncryptWorker")
-    private FQEncryptServiceWorker fqEncryptServiceWorker;
 
     @Resource
     private FQApiUtils fqApiUtils;
@@ -29,16 +27,20 @@ public class FQCommentService {
     private DevicePoolService devicePoolService;
 
     @Resource
+    private SignatureSupport signatureSupport;
+
+    @Resource
     private RestTemplate restTemplate;
 
     @Resource
     private ObjectMapper objectMapper;
 
+    @Resource(name = "bizExecutor")
+    private Executor bizExecutor;
+
     public CompletableFuture<FQNovelResponse<JsonNode>> getCommentIdeaList(FQCommentIdeaRequest request) {
         return CompletableFuture.supplyAsync(() -> {
-            DeviceInfo device = devicePoolService.nextDevice();
             String path = "/novel/commentapi/idea/list/" + request.getChapterId() + "/v1";
-            Map<String, String> queryParams = fqApiUtils.buildCommonApiParams(new FQVariable(device));
 
             Map<String, Object> businessParam = new LinkedHashMap<>();
             if (request.getBookId() != null && !request.getBookId().trim().isEmpty()) {
@@ -53,15 +55,13 @@ public class FQCommentService {
             if (!businessParam.isEmpty()) {
                 bodyMap.put("business_param", businessParam);
             }
-            return executeCommentPost(path, queryParams, bodyMap, "段评统计", request.getChapterId());
-        });
+            return executeCommentPost(path, bodyMap, "段评统计", request.getChapterId());
+        }, bizExecutor);
     }
 
     public CompletableFuture<FQNovelResponse<JsonNode>> getCommentList(FQCommentListRequest request) {
         return CompletableFuture.supplyAsync(() -> {
-            DeviceInfo device = devicePoolService.nextDevice();
             String path = "/novel/commentapi/comment/list/" + request.getChapterId() + "/v1";
-            Map<String, String> queryParams = fqApiUtils.buildCommonApiParams(new FQVariable(device));
 
             Map<String, Object> businessParam = new LinkedHashMap<>();
             businessParam.put("book_id", request.getBookId());
@@ -80,15 +80,13 @@ public class FQCommentService {
                 bodyMap.put("cursor", request.getCursor());
             }
 
-            return executeCommentPost(path, queryParams, bodyMap, "段评详情", request.getChapterId());
-        });
+            return executeCommentPost(path, bodyMap, "段评详情", request.getChapterId());
+        }, bizExecutor);
     }
 
     public CompletableFuture<FQNovelResponse<JsonNode>> getReplyList(FQCommentReplyListRequest request) {
         return CompletableFuture.supplyAsync(() -> {
-            DeviceInfo device = devicePoolService.nextDevice();
             String path = "/novel/commentapi/reply/list/" + request.getCommentId() + "/v1";
-            Map<String, String> queryParams = fqApiUtils.buildCommonApiParams(new FQVariable(device));
 
             Map<String, Object> businessParam = new LinkedHashMap<>();
             businessParam.put("book_id", request.getBookId());
@@ -105,16 +103,22 @@ public class FQCommentService {
                 bodyMap.put("cursor", request.getCursor());
             }
 
-            return executeCommentPost(path, queryParams, bodyMap, "段评回复列表", request.getCommentId());
-        });
+            return executeCommentPost(path, bodyMap, "段评回复列表", request.getCommentId());
+        }, bizExecutor);
     }
 
+    /**
+     * 执行段评 POST 请求。
+     *
+     * 关键点：query 参数（含 device_id/iid/cdid 等）必须与签名、Cookie 使用同一台设备。
+     * 原实现在方法外先 nextDevice() 构建 query，再在重试循环里 nextDevice() 取另一台设备签名，
+     * 池大小 >1 时两者必然不一致，因此把 query 参数构建移入循环。
+     */
     private FQNovelResponse<JsonNode> executeCommentPost(
             String path,
-            Map<String, String> queryParams,
             Map<String, Object> bodyMap,
             String apiLabel,
-            String chapterId) {
+            String businessId) {
 
         int maxAttempts = Math.max(2, devicePoolService.getTargetPoolSize() + 1);
         for (int attempt = 1; attempt <= maxAttempts; attempt++) {
@@ -122,25 +126,17 @@ public class FQCommentService {
             try {
                 String baseUrl = fqApiUtils.getBaseUrl();
                 String url = baseUrl + path;
+                Map<String, String> queryParams = fqApiUtils.buildCommonApiParams(new FQVariable(currentDevice));
                 String fullUrl = fqApiUtils.buildUrlWithParams(url, queryParams);
 
                 String body = objectMapper.writeValueAsString(bodyMap);
 
                 Map<String, String> headers = fqApiUtils.buildCommonHeaders(currentDevice);
                 headers.put("Content-Type", "application/json");
-                Map<String, String> signedHeaders = fqEncryptServiceWorker.generateSignatureHeaders(fullUrl, headers).get();
-
-                // 签名失败时返回 {"error": ...}，不能当 HTTP header 静默发出
-                if (signedHeaders.containsKey("error")) {
-                    log.warn("{}签名生成失败: {} - chapterId: {}", apiLabel, signedHeaders.get("error"), chapterId);
-                    throw new RuntimeException("签名生成失败: " + signedHeaders.get("error"));
-                }
+                HttpHeaders httpHeaders = signatureSupport.buildSignedHeaders(fullUrl, headers, apiLabel);
 
                 Object commentSource = bodyMap.get("comment_source");
 
-                HttpHeaders httpHeaders = new HttpHeaders();
-                signedHeaders.forEach(httpHeaders::set);
-                headers.forEach(httpHeaders::set);
                 if (commentSource != null) {
                     httpHeaders.set("comment-source", String.valueOf(commentSource));
                 }
@@ -169,7 +165,7 @@ public class FQCommentService {
                     devicePoolService.removeAndReplenish(currentDevice, apiLabel + " empty response");
                     continue;
                 }
-                log.error("获取{}失败 - chapterId: {}, attempt={}", apiLabel, chapterId, attempt, e);
+                log.error("获取{}失败 - id: {}, attempt={}", apiLabel, businessId, attempt, e);
                 return FQNovelResponse.error("获取" + apiLabel + "失败: " + e.getMessage());
             }
         }

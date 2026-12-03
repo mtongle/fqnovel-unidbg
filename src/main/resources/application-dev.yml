@@ -26,10 +26,11 @@ spring:
     port: 26586
     # 密码通过环境变量注入：spring.redis.password=${REDIS_PASSWORD:}
     database: 0
-    timeout: 5000ms
+    timeout: 3000ms
     lettuce:
       pool:
-        max-active: 8
+        max-active: 16
         max-idle: 8
-        min-idle: 0
-        max-wait: -1ms
+        min-idle: 2
+        # 不能用 -1（无限等待）：池耗尽时快速失败，由 RedisService 降级
+        max-wait: 2000ms

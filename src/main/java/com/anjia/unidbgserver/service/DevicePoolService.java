@@ -35,6 +35,10 @@ public class DevicePoolService {
     private final AtomicInteger roundRobinIndex = new AtomicInteger(0);
     private final Object poolLock = new Object();
 
+    /** 补充设备的最小间隔：避免池空时每个请求都触发一次耗时的设备注册（防击穿/雪崩） */
+    private static final long REPLENISH_COOLDOWN_MS = 5_000L;
+    private volatile long lastReplenishAttemptMs = 0L;
+
     /**
      * 最近一次调用 nextDevice() 返回的设备
      * 用于图片代理：代理 URL 的签名基于此次调用使用的设备，
@@ -58,15 +62,30 @@ public class DevicePoolService {
 
         ensurePoolReady();
 
-        if (devicePool.isEmpty()) {
+        List<DeviceInfo> pool = devicePool;
+        if (pool.isEmpty()) {
             log.warn("设备池为空，退回静态配置设备");
             return buildFallbackDevice();
         }
 
-        int idx = Math.abs(roundRobinIndex.getAndIncrement());
-        DeviceInfo device = devicePool.get(idx % devicePool.size());
-        this.lastUsedDevice = device;
-        return device;
+        // floorMod 处理 AtomicInteger 溢出为负的情况；池并发缩容时重试取快照
+        for (int tries = 0; tries < 3; tries++) {
+            int size = pool.size();
+            if (size == 0) {
+                break;
+            }
+            int idx = Math.floorMod(roundRobinIndex.getAndIncrement(), size);
+            if (idx < pool.size()) {
+                DeviceInfo device = pool.get(idx);
+                if (device != null) {
+                    this.lastUsedDevice = device;
+                    return device;
+                }
+            }
+        }
+
+        log.warn("设备池轮询未取到有效设备，退回静态配置设备");
+        return buildFallbackDevice();
     }
 
     /**
@@ -180,8 +199,31 @@ public class DevicePoolService {
         return Math.max(1, fqApiProperties.getDevicePool().getSize());
     }
 
+    /**
+     * 保证设备池达到目标容量。
+     *
+     * 热路径优化：池已满时只做一次 size() 读取，不进全局锁；
+     * 池不满时用 5 秒冷却窗口限制补充频率——补充设备涉及网络注册（秒级），
+     * 不能让每个请求都在锁上排队等下一次注册。
+     */
     private void ensurePoolReady() {
+        int target = getTargetPoolSize();
+        if (devicePool.size() >= target) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (now - lastReplenishAttemptMs < REPLENISH_COOLDOWN_MS) {
+            return;
+        }
         synchronized (poolLock) {
+            if (devicePool.size() >= target) {
+                return;
+            }
+            long lockedNow = System.currentTimeMillis();
+            if (lockedNow - lastReplenishAttemptMs < REPLENISH_COOLDOWN_MS) {
+                return;
+            }
+            lastReplenishAttemptMs = lockedNow;
             replenishPoolLocked();
         }
     }
@@ -190,6 +232,9 @@ public class DevicePoolService {
         if (!isEnabled()) {
             return;
         }
+
+        // 所有补充路径（启动/剔除/手动添加/热路径）统一记录尝试时间，避免重复触发慢速注册
+        lastReplenishAttemptMs = System.currentTimeMillis();
 
         int target = getTargetPoolSize();
         int attempts = 0;

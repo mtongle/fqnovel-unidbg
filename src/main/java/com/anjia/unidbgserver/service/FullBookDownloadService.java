@@ -9,11 +9,17 @@ import reactor.core.publisher.Flux;
 import javax.annotation.Resource;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 /**
  * 全本下载服务
+ *
+ * 线程模型：所有 public 异步方法在 bizExecutor 上执行；内部调用 FQNovelService 的
+ * 同步实现（getBookInfoSync / getBatchChapterContentSync），不在池内任务里再 .get()
+ * 等待同一线程池的另一个任务，避免并发下载时的线程池自锁。
  */
 @Slf4j
 @Service
@@ -21,15 +27,21 @@ public class FullBookDownloadService {
 
     @Autowired
     private FQNovelService fqNovelService;
-    
+
     @Autowired
     private FQSearchService fqSearchService;
-    
+
     @Autowired
     private RedisService redisService;
 
     @Resource(name = "bizExecutor")
     private Executor bizExecutor;
+
+    /** 同一本书同时只允许一个下载任务，避免重复拉取与 Redis 写入竞争 */
+    private final Set<String> activeDownloads = ConcurrentHashMap.newKeySet();
+
+    /** 每本书的章节列表加载锁：防止缓存失效瞬间多个下载/进度查询同时打目录接口（缓存击穿） */
+    private final ConcurrentHashMap<String, Object> chapterListLocks = new ConcurrentHashMap<>();
 
     /**
      * 全本下载（流式返回）
@@ -38,6 +50,9 @@ public class FullBookDownloadService {
      * 客户端断开后停止生产，避免任务继续空跑。
      */
     public Flux<FullBookDownloadResponse> downloadFullBook(FullBookDownloadRequest request) {
+        if (request == null || request.getBookId() == null || request.getBookId().trim().isEmpty()) {
+            return Flux.error(new IllegalArgumentException("bookId 不能为空"));
+        }
         // 参数防御：batchSize/startIndex 可能为 null（@NoArgsConstructor 场景）
         int batchSize = request.getBatchSize() != null && request.getBatchSize() > 0
                 ? request.getBatchSize() : 20;
@@ -45,227 +60,246 @@ public class FullBookDownloadService {
                 ? request.getStartIndex() : 0;
 
         return Flux.create(sink -> {
+            String bookId = request.getBookId();
+            if (!activeDownloads.add(bookId)) {
+                log.warn("拒绝重复的全本下载请求 - bookId: {} 已有任务进行中", bookId);
+                sink.error(new IllegalStateException("该书已有下载任务进行中，请勿重复提交"));
+                return;
+            }
             CompletableFuture.runAsync(() -> {
                 try {
-                    log.info("开始全本下载 - bookId: {}, batchSize: {}", request.getBookId(), batchSize);
-
-                    // 1. 获取书籍信息（优先从Redis获取）
-                    FQNovelBookInfo bookInfo = redisService.getBookInfo(request.getBookId());
-                    if (bookInfo == null) {
-                        log.debug("Redis中未找到作品信息，从API获取 - bookId: {}", request.getBookId());
-                        FQNovelResponse<FQNovelBookInfo> bookResponse = fqNovelService.getBookInfo(request.getBookId()).get();
-                        if (bookResponse.getCode() != 0 || bookResponse.getData() == null) {
-                            sink.error(new RuntimeException("获取书籍信息失败: " + bookResponse.getMessage()));
-                            return;
-                        }
-                        bookInfo = bookResponse.getData();
-
-                        // 保存到Redis
-                        redisService.saveBookInfo(request.getBookId(), bookInfo);
-                        log.debug("作品信息已保存到Redis - bookId: {}", request.getBookId());
-                    } else {
-                        log.debug("从Redis获取作品信息成功 - bookId: {}", request.getBookId());
-                    }
-                    // 优先以目录真实章节总数为准，避免误把 wordNumber 当作章节数
-                    List<String> allChapterIds = getBookChapterIds(request.getBookId()).get();
-                    if (allChapterIds == null) {
-                        allChapterIds = new ArrayList<>();
-                    }
-                    int totalChapters = allChapterIds.size();
-                    log.debug("书籍信息获取成功 - 书名: {}, 目录章节数: {}", bookInfo.getBookName(), totalChapters);
-
-                    // 2. 计算实际要下载的章节数（maxChapters 允许为 null）
-                    Integer reqMax = request.getMaxChapters();
-                    int maxChapters = (reqMax != null && reqMax > 0) ? reqMax : totalChapters;
-                    int actualChapters = Math.min(maxChapters, totalChapters);
-
-                    // 3. 分批下载章节
-                    int totalBatches = (int) Math.ceil((double) actualChapters / batchSize);
-                    int downloadedChapters = 0;
-
-                    for (int batchIndex = 0; batchIndex < totalBatches; batchIndex++) {
-                        // 客户端断开则停止
-                        if (sink.isCancelled()) {
-                            log.info("全本下载被客户端取消 - bookId: {}, 已下载: {}/{}", request.getBookId(), downloadedChapters, actualChapters);
-                            return;
-                        }
-                        try {
-                            // 计算当前批次的章节范围
-                            int batchStartIndex = startIndex + batchIndex * batchSize;
-                            int endIndex = Math.min(batchStartIndex + batchSize, actualChapters);
-
-                            if (batchStartIndex >= actualChapters) {
-                                break;
-                            }
-
-                            log.debug("开始下载第 {} 批章节 - 范围: {}-{}", batchIndex + 1, batchStartIndex, endIndex - 1);
-
-                            // 复用预先获取的章节ID
-                            if (allChapterIds.isEmpty()) {
-                                log.warn("第 {} 批章节获取失败：无法获取章节ID列表", batchIndex + 1);
-                                continue;
-                            }
-
-                            // 计算当前批次的章节范围
-                            int actualStartIndex = Math.min(batchStartIndex, allChapterIds.size());
-                            int actualEndIndex = Math.min(endIndex, allChapterIds.size());
-
-                            if (actualStartIndex >= allChapterIds.size()) {
-                                log.debug("已处理完所有章节");
-                                break;
-                            }
-
-                            // 获取当前批次的章节ID，并过滤掉已存在的章节
-                            List<String> chapterIds = new ArrayList<>();
-                            List<String> skippedChapterIds = new ArrayList<>();
-
-                            for (int i = actualStartIndex; i < actualEndIndex; i++) {
-                                String chapterId = allChapterIds.get(i);
-
-                                // 检查Redis中是否已存在该章节
-                                if (request.getSaveToRedis() && redisService.hasChapter(request.getBookId(), chapterId)) {
-                                    skippedChapterIds.add(chapterId);
-                                    log.debug("章节已存在，跳过 - bookId: {}, chapterId: {}", request.getBookId(), chapterId);
-                                } else {
-                                    chapterIds.add(chapterId);
-                                }
-                            }
-
-                            // 如果所有章节都已存在，跳过当前批次
-                            if (chapterIds.isEmpty()) {
-                                downloadedChapters += actualEndIndex - actualStartIndex;
-                                log.debug("第 {} 批所有章节都已存在，跳过 - 跳过数量: {}", batchIndex + 1, skippedChapterIds.size());
-
-                                // 发送跳过响应
-                                FullBookDownloadResponse skipResponse = FullBookDownloadResponse.progress(
-                                    request.getBookId(),
-                                    bookInfo,
-                                    actualChapters,
-                                    downloadedChapters,
-                                    0,
-                                    batchIndex + 1,
-                                    totalBatches,
-                                    new HashMap<>(),
-                                    skippedChapterIds,
-                                    String.format("第 %d/%d 批章节已存在，跳过 %d 章", batchIndex + 1, totalBatches, skippedChapterIds.size())
-                                );
-                                sink.next(skipResponse);
-                                continue;
-                            }
-
-                            log.debug("第 {} 批章节 - 需要下载: {}, 跳过: {}", batchIndex + 1, chapterIds.size(), skippedChapterIds.size());
-
-                            // 构建批量章节请求
-                            FQBatchChapterRequest batchRequest = new FQBatchChapterRequest();
-                            batchRequest.setBookId(request.getBookId());
-                            batchRequest.setChapterIds(chapterIds);
-
-                            // 获取章节内容
-                            FQNovelResponse<FQBatchChapterResponse> batchResponse =
-                                fqNovelService.getBatchChapterContent(batchRequest).get();
-
-                            if (batchResponse.getCode() != 0 || batchResponse.getData() == null) {
-                                String errorMessage = batchResponse.getMessage();
-                                log.warn("第 {} 批章节下载失败: {}", batchIndex + 1, errorMessage);
-
-                                // 检查是否是关键错误，如果是则跳出循环
-                                if (errorMessage != null && (
-                                    errorMessage.contains("非法访问") ||
-                                    errorMessage.contains("响应格式异常") ||
-                                    errorMessage.contains("请手动更新设备信息"))) {
-                                    log.error("检测到关键错误，停止下载任务: {}", errorMessage);
-                                    sink.error(new RuntimeException("下载任务因关键错误停止: " + errorMessage));
-                                    return;
-                                }
-
-                                // 非关键错误，继续下一批
-                                continue;
-                            }
-
-                            FQBatchChapterResponse batchData = batchResponse.getData();
-                            Map<String, FQBatchChapterInfo> batchChapters = batchData.getChapters();
-
-                            // 转换为FQNovelChapterInfo
-                            Map<String, FQNovelChapterInfo> chapters = new HashMap<>();
-                            if (batchChapters != null) {
-                                for (Map.Entry<String, FQBatchChapterInfo> entry : batchChapters.entrySet()) {
-                                    FQNovelChapterInfo chapterInfo = new FQNovelChapterInfo();
-                                    chapterInfo.setTitle(entry.getValue().getChapterName());
-                                    chapterInfo.setRawContent(entry.getValue().getRawContent());
-                                    chapterInfo.setTxtContent(entry.getValue().getTxtContent());
-                                    chapterInfo.setWordCount(entry.getValue().getWordCount());
-                                    chapterInfo.setChapterIndex(entry.getValue().getChapterIndex());
-                                    chapterInfo.setIsFree(entry.getValue().getIsFree());
-                                    chapters.put(entry.getKey(), chapterInfo);
-                                }
-                            }
-
-                            // 保存到Redis
-                            if (request.getSaveToRedis() && chapters != null) {
-                                for (Map.Entry<String, FQNovelChapterInfo> entry : chapters.entrySet()) {
-                                    redisService.saveChapter(request.getBookId(), entry.getKey(), entry.getValue());
-                                }
-                            }
-
-                            // 计算本批次处理的章节总数（包括下载的和跳过的）
-                            int currentBatchProcessed = (chapters != null ? chapters.size() : 0) + skippedChapterIds.size();
-                            downloadedChapters += currentBatchProcessed;
-
-                            // 合并章节ID列表（包括跳过的）
-                            List<String> allChapterIdsInBatch = new ArrayList<>(chapterIds);
-                            allChapterIdsInBatch.addAll(skippedChapterIds);
-
-                            // 发送进度响应
-                            FullBookDownloadResponse response = FullBookDownloadResponse.progress(
-                                request.getBookId(),
-                                bookInfo,
-                                actualChapters,
-                                downloadedChapters,
-                                currentBatchProcessed,
-                                batchIndex + 1,
-                                totalBatches,
-                                chapters,
-                                allChapterIdsInBatch,
-                                String.format("第 %d/%d 批章节处理完成 - 下载: %d, 跳过: %d",
-                                    batchIndex + 1, totalBatches,
-                                    chapters != null ? chapters.size() : 0,
-                                    skippedChapterIds.size())
-                            );
-
-                            sink.next(response);
-
-                            // 如果完成，发送最终响应
-                            if (downloadedChapters >= actualChapters) {
-                                FullBookDownloadResponse finalResponse = FullBookDownloadResponse.completed(
-                                    request.getBookId(),
-                                    bookInfo,
-                                    actualChapters,
-                                    "全本下载完成"
-                                );
-                                sink.next(finalResponse);
-                                break;
-                            }
-
-                            // 添加延迟避免请求过快（非阻塞方式：用 CompletableFuture.delayedExecutor）
-                            if (batchIndex < totalBatches - 1) {
-                                Thread.sleep(1000);
-                            }
-
-                        } catch (Exception e) {
-                            log.error("第 {} 批章节下载异常", batchIndex + 1, e);
-                            sink.error(e);
-                            return;
-                        }
-                    }
-
-                    sink.complete();
-
-                } catch (Exception e) {
-                    log.error("全本下载异常", e);
-                    sink.error(e);
+                    doDownload(request, batchSize, startIndex, sink);
+                } finally {
+                    activeDownloads.remove(bookId);
                 }
             }, bizExecutor);
         }, reactor.core.publisher.FluxSink.OverflowStrategy.BUFFER);
+    }
+
+    private void doDownload(FullBookDownloadRequest request, int batchSize, int startIndex,
+                            reactor.core.publisher.FluxSink<FullBookDownloadResponse> sink) {
+        try {
+            log.info("开始全本下载 - bookId: {}, batchSize: {}", request.getBookId(), batchSize);
+
+            // 1. 获取书籍信息（优先从Redis获取）
+            FQNovelBookInfo bookInfo = redisService.getBookInfo(request.getBookId());
+            if (bookInfo == null) {
+                log.debug("Redis中未找到作品信息，从API获取 - bookId: {}", request.getBookId());
+                FQNovelResponse<FQNovelBookInfo> bookResponse = fqNovelService.getBookInfoSync(request.getBookId());
+                if (bookResponse.getCode() != 0 || bookResponse.getData() == null) {
+                    sink.error(new RuntimeException("获取书籍信息失败: " + bookResponse.getMessage()));
+                    return;
+                }
+                bookInfo = bookResponse.getData();
+
+                // 保存到Redis
+                redisService.saveBookInfo(request.getBookId(), bookInfo);
+                log.debug("作品信息已保存到Redis - bookId: {}", request.getBookId());
+            } else {
+                log.debug("从Redis获取作品信息成功 - bookId: {}", request.getBookId());
+            }
+            // 优先以目录真实章节总数为准，避免误把 wordNumber 当作章节数
+            List<String> allChapterIds = loadBookChapterIds(request.getBookId());
+            if (allChapterIds == null || allChapterIds.isEmpty()) {
+                // 没有目录就无法断点续传，直接报错而不是静默返回 0 章
+                log.error("无法获取章节ID列表，终止下载 - bookId: {}", request.getBookId());
+                sink.error(new RuntimeException("无法获取章节列表，请检查书籍ID或稍后重试"));
+                return;
+            }
+            int totalChapters = allChapterIds.size();
+            log.debug("书籍信息获取成功 - 书名: {}, 目录章节数: {}", bookInfo.getBookName(), totalChapters);
+
+            // 2. 计算实际要下载的章节数（maxChapters 允许为 null）
+            Integer reqMax = request.getMaxChapters();
+            int maxChapters = (reqMax != null && reqMax > 0) ? reqMax : totalChapters;
+            int actualChapters = Math.min(maxChapters, totalChapters);
+
+            // 3. 分批下载章节
+            int totalBatches = (int) Math.ceil((double) actualChapters / batchSize);
+            int downloadedChapters = 0;
+
+            for (int batchIndex = 0; batchIndex < totalBatches; batchIndex++) {
+                // 客户端断开则停止
+                if (sink.isCancelled()) {
+                    log.info("全本下载被客户端取消 - bookId: {}, 已下载: {}/{}", request.getBookId(), downloadedChapters, actualChapters);
+                    return;
+                }
+                try {
+                    // 计算当前批次的章节范围
+                    int batchStartIndex = startIndex + batchIndex * batchSize;
+                    int endIndex = Math.min(batchStartIndex + batchSize, actualChapters);
+
+                    if (batchStartIndex >= actualChapters) {
+                        break;
+                    }
+
+                    log.debug("开始下载第 {} 批章节 - 范围: {}-{}", batchIndex + 1, batchStartIndex, endIndex - 1);
+
+                    // 计算当前批次的章节范围
+                    int actualStartIndex = Math.min(batchStartIndex, allChapterIds.size());
+                    int actualEndIndex = Math.min(endIndex, allChapterIds.size());
+
+                    if (actualStartIndex >= allChapterIds.size()) {
+                        log.debug("已处理完所有章节");
+                        break;
+                    }
+
+                    // 获取当前批次的章节ID，并过滤掉已存在的章节（断点续传）
+                    List<String> chapterIds = new ArrayList<>();
+                    List<String> skippedChapterIds = new ArrayList<>();
+
+                    for (int i = actualStartIndex; i < actualEndIndex; i++) {
+                        String chapterId = allChapterIds.get(i);
+
+                        // 检查Redis中是否已存在该章节
+                        if (request.getSaveToRedis() && redisService.hasChapter(request.getBookId(), chapterId)) {
+                            skippedChapterIds.add(chapterId);
+                            log.debug("章节已存在，跳过 - bookId: {}, chapterId: {}", request.getBookId(), chapterId);
+                        } else {
+                            chapterIds.add(chapterId);
+                        }
+                    }
+
+                    // 如果所有章节都已存在，跳过当前批次
+                    if (chapterIds.isEmpty()) {
+                        downloadedChapters += actualEndIndex - actualStartIndex;
+                        log.debug("第 {} 批所有章节都已存在，跳过 - 跳过数量: {}", batchIndex + 1, skippedChapterIds.size());
+
+                        // 发送跳过响应
+                        FullBookDownloadResponse skipResponse = FullBookDownloadResponse.progress(
+                            request.getBookId(),
+                            bookInfo,
+                            actualChapters,
+                            downloadedChapters,
+                            0,
+                            batchIndex + 1,
+                            totalBatches,
+                            new HashMap<>(),
+                            skippedChapterIds,
+                            String.format("第 %d/%d 批章节已存在，跳过 %d 章", batchIndex + 1, totalBatches, skippedChapterIds.size())
+                        );
+                        sink.next(skipResponse);
+                        continue;
+                    }
+
+                    log.debug("第 {} 批章节 - 需要下载: {}, 跳过: {}", batchIndex + 1, chapterIds.size(), skippedChapterIds.size());
+
+                    // 构建批量章节请求
+                    FQBatchChapterRequest batchRequest = new FQBatchChapterRequest();
+                    batchRequest.setBookId(request.getBookId());
+                    batchRequest.setChapterIds(chapterIds);
+
+                    // 获取章节内容（同步调用，避免池内嵌套等待）
+                    FQNovelResponse<FQBatchChapterResponse> batchResponse =
+                        fqNovelService.getBatchChapterContentSync(batchRequest);
+
+                    if (batchResponse.getCode() != 0 || batchResponse.getData() == null) {
+                        String errorMessage = batchResponse.getMessage();
+                        log.warn("第 {} 批章节下载失败: {}", batchIndex + 1, errorMessage);
+
+                        // 检查是否是关键错误，如果是则跳出循环
+                        if (errorMessage != null && (
+                            errorMessage.contains("非法访问") ||
+                            errorMessage.contains("响应格式异常") ||
+                            errorMessage.contains("请手动更新设备信息"))) {
+                            log.error("检测到关键错误，停止下载任务: {}", errorMessage);
+                            sink.error(new RuntimeException("下载任务因关键错误停止: " + errorMessage));
+                            return;
+                        }
+
+                        // 非关键错误，继续下一批
+                        continue;
+                    }
+
+                    FQBatchChapterResponse batchData = batchResponse.getData();
+                    Map<String, FQBatchChapterInfo> batchChapters = batchData.getChapters();
+
+                    // 转换为FQNovelChapterInfo
+                    Map<String, FQNovelChapterInfo> chapters = new HashMap<>();
+                    if (batchChapters != null) {
+                        for (Map.Entry<String, FQBatchChapterInfo> entry : batchChapters.entrySet()) {
+                            FQNovelChapterInfo chapterInfo = new FQNovelChapterInfo();
+                            chapterInfo.setTitle(entry.getValue().getChapterName());
+                            chapterInfo.setRawContent(entry.getValue().getRawContent());
+                            chapterInfo.setTxtContent(entry.getValue().getTxtContent());
+                            chapterInfo.setWordCount(entry.getValue().getWordCount());
+                            chapterInfo.setChapterIndex(entry.getValue().getChapterIndex());
+                            chapterInfo.setIsFree(entry.getValue().getIsFree());
+                            chapters.put(entry.getKey(), chapterInfo);
+                        }
+                    }
+
+                    // 保存到Redis
+                    if (request.getSaveToRedis() && chapters != null) {
+                        for (Map.Entry<String, FQNovelChapterInfo> entry : chapters.entrySet()) {
+                            redisService.saveChapter(request.getBookId(), entry.getKey(), entry.getValue());
+                        }
+                    }
+
+                    // 计算本批次处理的章节总数（包括下载的和跳过的）
+                    int currentBatchProcessed = (chapters != null ? chapters.size() : 0) + skippedChapterIds.size();
+                    downloadedChapters += currentBatchProcessed;
+
+                    // 合并章节ID列表（包括跳过的）
+                    List<String> allChapterIdsInBatch = new ArrayList<>(chapterIds);
+                    allChapterIdsInBatch.addAll(skippedChapterIds);
+
+                    // 发送进度响应
+                    FullBookDownloadResponse response = FullBookDownloadResponse.progress(
+                        request.getBookId(),
+                        bookInfo,
+                        actualChapters,
+                        downloadedChapters,
+                        currentBatchProcessed,
+                        batchIndex + 1,
+                        totalBatches,
+                        chapters,
+                        allChapterIdsInBatch,
+                        String.format("第 %d/%d 批章节处理完成 - 下载: %d, 跳过: %d",
+                            batchIndex + 1, totalBatches,
+                            chapters != null ? chapters.size() : 0,
+                            skippedChapterIds.size())
+                    );
+
+                    sink.next(response);
+
+                    // 如果完成，发送最终响应
+                    if (downloadedChapters >= actualChapters) {
+                        FullBookDownloadResponse finalResponse = FullBookDownloadResponse.completed(
+                            request.getBookId(),
+                            bookInfo,
+                            actualChapters,
+                            "全本下载完成"
+                        );
+                        sink.next(finalResponse);
+                        break;
+                    }
+
+                    // 限速：避免请求过快（用可中断 sleep，客户端取消/关闭时尽快退出）
+                    if (batchIndex < totalBatches - 1) {
+                        TimeUnit.MILLISECONDS.sleep(1000);
+                    }
+
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    log.info("全本下载线程被中断 - bookId: {}, 已下载: {}/{}",
+                            request.getBookId(), downloadedChapters, actualChapters);
+                    return;
+                } catch (Exception e) {
+                    log.error("第 {} 批章节下载异常", batchIndex + 1, e);
+                    sink.error(e);
+                    return;
+                }
+            }
+
+            if (!sink.isCancelled()) {
+                sink.complete();
+            }
+
+        } catch (Exception e) {
+            log.error("全本下载异常", e);
+            sink.error(e);
+        }
     }
 
     /**
@@ -300,17 +334,21 @@ public class FullBookDownloadService {
             }
         }, bizExecutor);
     }
+
     /**
      * 获取下载进度
      */
     public CompletableFuture<Map<String, Object>> getDownloadProgress(String bookId) {
-        return CompletableFuture.supplyAsync(() -> {
+        return CompletableFuture.supplyAsync(() -> getDownloadProgressSync(bookId), bizExecutor);
+    }
+
+    private Map<String, Object> getDownloadProgressSync(String bookId) {
             try {
                 // 优先从Redis获取书籍信息
                 FQNovelBookInfo bookInfo = redisService.getBookInfo(bookId);
                 if (bookInfo == null) {
                     // 从API获取
-                    FQNovelResponse<FQNovelBookInfo> bookResponse = fqNovelService.getBookInfo(bookId).get();
+                    FQNovelResponse<FQNovelBookInfo> bookResponse = fqNovelService.getBookInfoSync(bookId);
                     if (bookResponse.getCode() != 0 || bookResponse.getData() == null) {
                         return Collections.singletonMap("error", "获取书籍信息失败");
                     }
@@ -322,7 +360,7 @@ public class FullBookDownloadService {
                 // 回退策略：如果总章节数为0或未设置，则重新拉取并从目录计算
                 if (totalChapters <= 0) {
                     try {
-                        FQNovelResponse<FQNovelBookInfo> fresh = fqNovelService.getBookInfo(bookId).get();
+                        FQNovelResponse<FQNovelBookInfo> fresh = fqNovelService.getBookInfoSync(bookId);
                         if (fresh.getCode() == 0 && fresh.getData() != null) {
                             bookInfo = fresh.getData();
                             totalChapters = bookInfo.getTotalChapters();
@@ -333,7 +371,7 @@ public class FullBookDownloadService {
 
                     if (totalChapters <= 0) {
                         try {
-                            List<String> chapterIds = getBookChapterIds(bookId).get();
+                            List<String> chapterIds = loadBookChapterIds(bookId);
                             if (chapterIds != null) {
                                 totalChapters = chapterIds.size();
                             }
@@ -363,7 +401,6 @@ public class FullBookDownloadService {
                 log.error("获取下载进度失败 - bookId: {}", bookId, e);
                 return Collections.singletonMap("error", "获取下载进度失败: " + e.getMessage());
             }
-        }, bizExecutor);
     }
 
     /**
@@ -383,10 +420,11 @@ public class FullBookDownloadService {
     }
 
     /**
-     * 获取书籍的章节ID列表（优先从Redis获取）
+     * 获取书籍的章节ID列表（优先从Redis获取）。
+     *
+     * 各级缓存全部 miss 时按 bookId 加锁串行加载，避免并发下载/进度查询同时打目录接口。
      */
-    private CompletableFuture<List<String>> getBookChapterIds(String bookId) {
-        return CompletableFuture.supplyAsync(() -> {
+    private List<String> loadBookChapterIds(String bookId) {
             try {
                 // 优先从Redis获取章节列表
                 List<String> chapterIds = redisService.getChapterList(bookId);
@@ -394,61 +432,72 @@ public class FullBookDownloadService {
                     log.debug("从Redis获取章节列表成功 - bookId: {}, 章节数量: {}", bookId, chapterIds.size());
                     return chapterIds;
                 }
-                
-                log.debug("Redis中未找到章节列表，从API获取 - bookId: {}", bookId);
-                
-                // 构建目录请求
-                FQDirectoryRequest directoryRequest = new FQDirectoryRequest();
-                directoryRequest.setBookId(bookId);
-                directoryRequest.setBookType(0);
-                directoryRequest.setNeedVersion(true);
-                
-                // 通过服务层直接获取目录数据
-                FQNovelResponse<FQDirectoryResponse> dirResponse =
-                    fqSearchService.getBookDirectory(directoryRequest).join();
 
-                if (dirResponse.getCode() != 0) {
-                    log.error("目录接口返回错误 - bookId: {}, message: {}", bookId, dirResponse.getMessage());
-                    return new ArrayList<>();
+                Object lock = chapterListLocks.computeIfAbsent(bookId, key -> new Object());
+                synchronized (lock) {
+                    // 双重检查：等锁期间可能已有其他线程回填缓存
+                    chapterIds = redisService.getChapterList(bookId);
+                    if (chapterIds != null && !chapterIds.isEmpty()) {
+                        return chapterIds;
+                    }
+
+                    log.debug("Redis中未找到章节列表，从API获取 - bookId: {}", bookId);
+
+                    // 构建目录请求
+                    FQDirectoryRequest directoryRequest = new FQDirectoryRequest();
+                    directoryRequest.setBookId(bookId);
+                    directoryRequest.setBookType(0);
+                    directoryRequest.setNeedVersion(true);
+
+                    // 通过服务层直接获取目录数据（同步调用）
+                    FQNovelResponse<FQDirectoryResponse> dirResponse =
+                        fqSearchService.fetchBookDirectory(directoryRequest);
+
+                    if (dirResponse.getCode() != 0) {
+                        log.error("目录接口返回错误 - bookId: {}, message: {}", bookId, dirResponse.getMessage());
+                        return new ArrayList<>();
+                    }
+
+                    FQDirectoryResponse data = dirResponse.getData();
+                    if (data == null || data.getItemDataList() == null || data.getItemDataList().isEmpty()) {
+                        log.warn("目录数据为空 - bookId: {}", bookId);
+                        return new ArrayList<>();
+                    }
+
+                    // 提取章节ID
+                    chapterIds = data.getItemDataList().stream()
+                        .map(FQDirectoryResponse.ItemData::getItemId)
+                        .filter(id -> id != null && !id.isEmpty())
+                        .collect(Collectors.toList());
+
+                    log.debug("成功获取章节列表 - bookId: {}, 章节数量: {}", bookId, chapterIds.size());
+
+                    // 保存到Redis
+                    redisService.saveChapterList(bookId, chapterIds);
+                    log.debug("章节列表已保存到Redis - bookId: {}, 章节数量: {}", bookId, chapterIds.size());
+
+                    return chapterIds;
                 }
 
-                FQDirectoryResponse data = dirResponse.getData();
-                if (data == null || data.getItemDataList() == null || data.getItemDataList().isEmpty()) {
-                    log.warn("目录数据为空 - bookId: {}", bookId);
-                    return new ArrayList<>();
-                }
-
-                // 提取章节ID
-                chapterIds = data.getItemDataList().stream()
-                    .map(FQDirectoryResponse.ItemData::getItemId)
-                    .filter(id -> id != null && !id.isEmpty())
-                    .collect(Collectors.toList());
-                
-                log.debug("成功获取章节列表 - bookId: {}, 章节数量: {}", bookId, chapterIds.size());
-                
-                // 保存到Redis
-                redisService.saveChapterList(bookId, chapterIds);
-                log.debug("章节列表已保存到Redis - bookId: {}, 章节数量: {}", bookId, chapterIds.size());
-                
-                return chapterIds;
-                
             } catch (Exception e) {
                 log.error("获取书籍章节ID失败 - bookId: {}", bookId, e);
                 return new ArrayList<>();
             }
-        }, bizExecutor);
     }
 
     /**
      * 自动检查并恢复下载
      */
     public CompletableFuture<AutoResumeResult> autoResumeDownload(String bookId) {
-        return CompletableFuture.supplyAsync(() -> {
+        return CompletableFuture.supplyAsync(() -> autoResumeDownloadSync(bookId), bizExecutor);
+    }
+
+    private AutoResumeResult autoResumeDownloadSync(String bookId) {
             try {
                 log.info("开始自动检查下载进度 - bookId: {}", bookId);
                 
                 // 获取当前下载进度
-                Map<String, Object> progress = getDownloadProgress(bookId).get();
+                Map<String, Object> progress = getDownloadProgressSync(bookId);
                 
                 if (progress.containsKey("error")) {
                     return AutoResumeResult.error("获取下载进度失败: " + progress.get("error"));
@@ -464,6 +513,10 @@ public class FullBookDownloadService {
                 
                 if (completed) {
                     return AutoResumeResult.success("书籍下载已完成，无需恢复", bookId);
+                }
+
+                if (activeDownloads.contains(bookId)) {
+                    return AutoResumeResult.success("书籍下载任务已在进行中，无需重复启动", bookId);
                 }
                 
                 // 如果未完成，自动恢复下载
@@ -497,7 +550,6 @@ public class FullBookDownloadService {
                 log.error("自动恢复下载失败 - bookId: {}", bookId, e);
                 return AutoResumeResult.error("自动恢复下载失败: " + e.getMessage());
             }
-        }, bizExecutor);
     }
 
     /**
@@ -523,7 +575,7 @@ public class FullBookDownloadService {
                         if (!seenBookIds.add(bookId)) continue;
                         
                         // 检查下载进度
-                        Map<String, Object> progress = getDownloadProgress(bookId).get();
+                        Map<String, Object> progress = getDownloadProgressSync(bookId);
                         if (progress.containsKey("error")) {
                             log.warn("获取书籍进度失败，跳过 - bookId: {}, error: {}", bookId, progress.get("error"));
                             continue;
@@ -544,7 +596,7 @@ public class FullBookDownloadService {
                 // 自动恢复所有未完成的任务
                 for (String bookId : incompleteBooks) {
                     try {
-                        AutoResumeResult result = autoResumeDownload(bookId).get();
+                        AutoResumeResult result = autoResumeDownloadSync(bookId);
                         if (result.isSuccess()) {
                             processedBooks.add(bookId);
                             log.info("成功启动自动恢复 - bookId: {}", bookId);
@@ -552,9 +604,13 @@ public class FullBookDownloadService {
                             log.warn("自动恢复失败 - bookId: {}, error: {}", bookId, result.getMessage());
                         }
                         
-                        // 添加延迟避免请求过快
-                        Thread.sleep(1000);
+                        // 添加延迟避免请求过快（可中断，进程关闭时快速退出）
+                        TimeUnit.MILLISECONDS.sleep(1000);
                         
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        log.warn("批量自动恢复被中断，已处理 {} 本", processedBooks.size());
+                        break;
                     } catch (Exception e) {
                         log.error("处理书籍自动恢复时出错 - bookId: {}", bookId, e);
                     }
@@ -638,7 +694,7 @@ public class FullBookDownloadService {
                         if (!seenBookIds.add(bookId)) continue;
                         
                         // 检查下载进度
-                        Map<String, Object> progress = getDownloadProgress(bookId).get();
+                        Map<String, Object> progress = getDownloadProgressSync(bookId);
                         if (progress.containsKey("error")) {
                             log.warn("获取书籍进度失败，跳过 - bookId: {}, error: {}", bookId, progress.get("error"));
                             continue;

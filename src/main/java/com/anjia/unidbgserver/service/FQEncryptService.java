@@ -2,12 +2,20 @@ package com.anjia.unidbgserver.service;
 
 import com.anjia.unidbgserver.config.UnidbgProperties;
 import com.anjia.unidbgserver.unidbg.IdleFQ;
+import com.anjia.unidbgserver.utils.CommonUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.util.HashMap;
 import java.util.Map;
 
+/**
+ * 单引擎签名服务（同步模式）。
+ *
+ * 引擎采用「首次使用时初始化」：异步模式下本 Bean 不参与签名，若在构造期就创建
+ * IdleFQ（约 1-2 秒 + 数百 MB 模拟器内存），纯属浪费；懒加载后异步模式启动不再
+ * 预占一份引擎资源，同步模式的首次请求承担一次性初始化成本。
+ */
 @Slf4j
 @Service
 public class FQEncryptService {
@@ -18,13 +26,7 @@ public class FQEncryptService {
 
     public FQEncryptService(UnidbgProperties properties) {
         this.verbose = properties.isVerbose();
-        try {
-            this.idleFQ = new IdleFQ(this.verbose);
-            log.info("FQ签名服务初始化完成");
-        } catch (Exception e) {
-            log.error("FQ签名服务初始化失败，引擎暂不可用", e);
-            this.idleFQ = null;
-        }
+        log.debug("FQ签名服务已创建（引擎懒加载，verbose={}）", this.verbose);
     }
 
     /**
@@ -41,7 +43,9 @@ public class FQEncryptService {
 
                 IdleFQ currentEngine = idleFQ;
                 if (currentEngine == null) {
-                    log.error("签名引擎未初始化");
+                    currentEngine = initEngineLocked();
+                }
+                if (currentEngine == null) {
                     return createErrorResponse("签名引擎未初始化");
                 }
 
@@ -73,24 +77,7 @@ public class FQEncryptService {
      * @return 包含各种签名header的Map
      */
     public Map<String, String> generateSignatureHeaders(String url, Map<String, String> headerMap) {
-        if (headerMap == null || headerMap.isEmpty()) {
-            return generateSignatureHeaders(url, "");
-        }
-
-        // 将Map转换为\r\n分隔的字符串格式
-        StringBuilder headerBuilder = new StringBuilder();
-        for (Map.Entry<String, String> entry : headerMap.entrySet()) {
-            headerBuilder.append(entry.getKey()).append("\r\n")
-                .append(entry.getValue()).append("\r\n");
-        }
-
-        // 移除最后的\r\n
-        String headers = headerBuilder.toString();
-        if (headers.endsWith("\r\n")) {
-            headers = headers.substring(0, headers.length() - 2);
-        }
-
-        return generateSignatureHeaders(url, headers);
+        return generateSignatureHeaders(url, CommonUtils.buildHeaderString(headerMap));
     }
 
     /**
@@ -144,6 +131,18 @@ public class FQEncryptService {
     }
 
     /**
+     * 预热引擎（管理/启动期调用）：只初始化 IdleFQ，不生成签名。
+     * 签名输出与正常路径完全一致，仅把首次初始化的耗时前移。
+     */
+    public void warmUp() {
+        synchronized (engineLock) {
+            if (idleFQ == null) {
+                initEngineLocked();
+            }
+        }
+    }
+
+    /**
      * 重置签名引擎实例
      */
     public void reset() {
@@ -154,9 +153,10 @@ public class FQEncryptService {
                 } catch (Exception e) {
                     log.warn("销毁旧签名引擎失败，继续重建", e);
                 }
+                idleFQ = null;
             }
 
-            // 尝试初始化，失败后重试一次
+            // 重置是管理操作，立即重建并向调用方暴露失败；失败后保持 null，下次使用再懒加载
             Exception lastError = null;
             for (int i = 0; i < 2; i++) {
                 try {
@@ -165,12 +165,17 @@ public class FQEncryptService {
                     return;
                 } catch (Exception e) {
                     lastError = e;
-                    log.warn("FQ签名服务重置失败(第{}次)，短暂延迟后重试", i + 1);
-                    try { Thread.sleep(1000); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+                    log.warn("FQ签名服务重置失败(第{}次)，短暂延迟后重试: {}", i + 1, e.getMessage());
+                    try {
+                        Thread.sleep(1000);
+                    } catch (InterruptedException ignored) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
                 }
             }
 
-            log.error("FQ签名服务重置失败，引擎暂不可用", lastError);
+            log.error("FQ签名服务重置失败，引擎将在下次请求时重试初始化", lastError);
             idleFQ = null;
         }
     }
@@ -190,6 +195,24 @@ public class FQEncryptService {
             }
 
             log.info("FQ签名服务资源释放完成");
+        }
+    }
+
+    /**
+     * 调用方必须持有 engineLock。
+     *
+     * @return 初始化成功的引擎；失败返回 null（错误只记录一次，调用方直接返回错误响应）
+     */
+    private IdleFQ initEngineLocked() {
+        try {
+            IdleFQ engine = new IdleFQ(verbose);
+            this.idleFQ = engine;
+            log.info("FQ签名服务初始化完成");
+            return engine;
+        } catch (Exception e) {
+            log.error("FQ签名服务初始化失败，引擎暂不可用: {}", e.getMessage(), e);
+            this.idleFQ = null;
+            return null;
         }
     }
 }

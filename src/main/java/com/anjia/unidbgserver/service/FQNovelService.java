@@ -11,6 +11,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.*;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestTemplate;
 
 import javax.annotation.Resource;
@@ -18,11 +19,16 @@ import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 
 /**
  * FQNovel 小说内容获取服务
  * 基于 fqnovel-api 的 Rust 实现移植
+ *
+ * 线程模型：public 方法只做一次 supplyAsync(bizExecutor)，内部全部走同步实现。
+ * 这样避免了「异步方法里再 .get() 等待另一个异步任务」造成的线程池自锁
+ * （池满时外层任务等待排队中的内层任务，永远等不到线程）。
  */
 @Slf4j
 @Service
@@ -30,6 +36,9 @@ public class FQNovelService {
 
     @Resource(name = "fqEncryptWorker")
     private FQEncryptServiceWorker fqEncryptServiceWorker;
+
+    @Resource
+    private SignatureSupport signatureSupport;
 
     @Resource
     private FQRegisterKeyService registerKeyService;
@@ -56,6 +65,11 @@ public class FQNovelService {
         this.objectMapper = objectMapper;
     }
 
+    /** 统一异步入口：所有阻塞逻辑都在 bizExecutor 上执行，内部不再嵌套异步等待 */
+    private <T> CompletableFuture<T> async(Supplier<T> supplier) {
+        return CompletableFuture.supplyAsync(supplier, bizExecutor);
+    }
+
     /**
      * 批量获取章节内容 (基于 fqnovel-api 的 batch_full 方法)
      *
@@ -65,24 +79,15 @@ public class FQNovelService {
      * @return 批量内容响应
      */
     public CompletableFuture<FQNovelResponse<FQBatchFullResponse>> batchFull(String itemIds, String bookId, boolean download) {
-        return batchFull(itemIds, bookId, download, null, null);
+        return async(() -> batchFullSync(itemIds, bookId, download, null, null));
     }
 
-    private CompletableFuture<FQNovelResponse<FQBatchFullResponse>> batchFull(
-            String itemIds,
-            String bookId,
-            boolean download,
-            DeviceInfo requestedDevice) {
-        return batchFull(itemIds, bookId, download, requestedDevice, null);
-    }
-
-    private CompletableFuture<FQNovelResponse<FQBatchFullResponse>> batchFull(
+    private FQNovelResponse<FQBatchFullResponse> batchFullSync(
             String itemIds,
             String bookId,
             boolean download,
             DeviceInfo requestedDevice,
             AtomicReference<DeviceInfo> successfulDeviceRef) {
-        return CompletableFuture.supplyAsync(() -> {
             int maxAttempts = resolveMaxAttempts(requestedDevice);
             int consecutiveIllegalAccessCount = 0;
             for (int attempt = 1; attempt <= maxAttempts; attempt++) {
@@ -107,17 +112,7 @@ public class FQNovelService {
                         requestedDevice != null);
 
                     Map<String, String> headers = fqApiUtils.buildCommonHeaders(currentDevice);
-                    Map<String, String> signedHeaders = fqEncryptServiceWorker.generateSignatureHeaders(fullUrl, headers).get();
-
-                    // 签名失败时返回 {"error": ...}，不能当 HTTP header 静默发出
-                    if (signedHeaders.containsKey("error")) {
-                        log.warn("batch_full签名生成失败: {} - attempt={}", signedHeaders.get("error"), attempt);
-                        throw new RuntimeException("签名生成失败: " + signedHeaders.get("error"));
-                    }
-
-                    HttpHeaders httpHeaders = new HttpHeaders();
-                    signedHeaders.forEach(httpHeaders::set);
-                    headers.forEach(httpHeaders::set);
+                    HttpHeaders httpHeaders = signatureSupport.buildSignedHeaders(fullUrl, headers, "batch_full");
 
                     HttpEntity<String> entity = new HttpEntity<>(httpHeaders);
                     ResponseEntity<byte[]> response = restTemplate.exchange(fullUrl, HttpMethod.GET, entity, byte[].class);
@@ -195,6 +190,16 @@ public class FQNovelService {
                         return FQNovelResponse.error("批量获取章节内容失败: GZIP解析异常，请手动更新设备信息");
                     }
 
+                    // 传输层异常（连接超时/读超时/连接重置）多为瞬时抖动：换一次设备重试，
+                    // 不要直接让整次批量阅读失败。设备本身不剔除（问题不在设备）。
+                    if (isRetryableTransportError(e) && attempt < maxAttempts) {
+                        log.warn("batch_full网络异常，换设备重试 attempt={}/{}, deviceId={}, error={}",
+                            attempt, maxAttempts,
+                            currentDevice != null ? currentDevice.getDeviceId() : null,
+                            message);
+                        continue;
+                    }
+
                     log.error("批量获取章节内容失败 - itemIds: {}, attempt={}, deviceId={}",
                         itemIds,
                         attempt,
@@ -205,7 +210,11 @@ public class FQNovelService {
             }
 
             return FQNovelResponse.error("批量获取章节内容失败: 设备池重试后仍失败(空响应/ILLEGAL_ACCESS/无效载荷)");
-        });
+    }
+
+    /** 传输层瞬时异常（RestTemplate 把 IOException 包装为 ResourceAccessException） */
+    private boolean isRetryableTransportError(Exception e) {
+        return e instanceof ResourceAccessException;
     }
 
     private String decodeResponseBody(ResponseEntity<byte[]> response) throws Exception {
@@ -450,8 +459,17 @@ public class FQNovelService {
      * @return 书籍信息
      */
     public CompletableFuture<FQNovelResponse<FQNovelBookInfo>> getBookInfo(String bookId) {
-        return CompletableFuture.supplyAsync(() -> {
-            try {
+        return async(() -> getBookInfoSync(bookId));
+    }
+
+    /**
+     * 获取书籍信息（同步实现）。
+     *
+     * 供 FullBookDownloadService 等已经运行在线程池里的调用方直接使用，
+     * 避免「池内任务再提交任务并 .get()」的自锁风险。
+     */
+    public FQNovelResponse<FQNovelBookInfo> getBookInfoSync(String bookId) {
+        try {
                 // 验证bookId参数
                 if (bookId == null || bookId.trim().isEmpty()) {
                     return FQNovelResponse.error("书籍ID不能为空");
@@ -463,8 +481,8 @@ public class FQNovelService {
                 directoryRequest.setBookType(0);
                 directoryRequest.setNeedVersion(true);
 
-                // 调用目录接口获取书籍信息
-                FQNovelResponse<FQDirectoryResponse> directoryResponse = fqSearchService.getBookDirectory(directoryRequest).get();
+                // 调用目录接口获取书籍信息（同步调用，避免线程池嵌套等待）
+                FQNovelResponse<FQDirectoryResponse> directoryResponse = fqSearchService.fetchBookDirectory(directoryRequest);
 
                 if (directoryResponse.getCode() != 0 || directoryResponse.getData() == null) {
                     return FQNovelResponse.error("获取书籍目录失败: " + directoryResponse.getMessage());
@@ -534,7 +552,6 @@ public class FQNovelService {
                 log.error("获取书籍信息失败 - bookId: {}", bookId, e);
                 return FQNovelResponse.error("获取书籍信息失败: " + e.getMessage());
             }
-        });
     }
 
     /**
@@ -546,13 +563,16 @@ public class FQNovelService {
      * @return 解密后的章节内容列表
      */
     public CompletableFuture<FQNovelResponse<List<Map.Entry<String, String>>>> getDecryptedContents(String itemIds, String bookId, boolean download) {
-        return CompletableFuture.supplyAsync(() -> {
+        return async(() -> getDecryptedContentsSync(itemIds, bookId, download));
+    }
+
+    private FQNovelResponse<List<Map.Entry<String, String>>> getDecryptedContentsSync(String itemIds, String bookId, boolean download) {
             try {
                 DeviceInfo requestedDevice = resolveRequestDevice(null, "getDecryptedContents");
                 AtomicReference<DeviceInfo> successfulDeviceRef = new AtomicReference<>(requestedDevice);
 
                 // 先获取批量内容
-                FQNovelResponse<FQBatchFullResponse> batchResponse = batchFull(itemIds, bookId, download, requestedDevice, successfulDeviceRef).get();
+                FQNovelResponse<FQBatchFullResponse> batchResponse = batchFullSync(itemIds, bookId, download, requestedDevice, successfulDeviceRef);
 
                 if (batchResponse.getCode() != 0 || batchResponse.getData() == null) {
                     return FQNovelResponse.error("获取批量内容失败: " + batchResponse.getMessage());
@@ -570,7 +590,6 @@ public class FQNovelService {
                 log.error("获取解密章节内容失败 - itemIds: {}", itemIds, e);
                 return FQNovelResponse.error("获取解密章节内容失败: " + e.getMessage());
             }
-        });
     }
 
     /**
@@ -580,7 +599,10 @@ public class FQNovelService {
      * @return 章节内容
      */
     public CompletableFuture<FQNovelResponse<FQNovelChapterInfo>> getChapterContent(FQNovelRequest request) {
-        return CompletableFuture.supplyAsync(() -> {
+        return async(() -> getChapterContentSync(request));
+    }
+
+    private FQNovelResponse<FQNovelChapterInfo> getChapterContentSync(FQNovelRequest request) {
             try {
                 if (request.getBookId() == null || request.getChapterId() == null) {
                     return FQNovelResponse.error("书籍ID和章节ID不能为空");
@@ -591,7 +613,7 @@ public class FQNovelService {
 
                 // 使用batch_full API获取完整响应数据
                 String itemIds = request.getChapterId();
-                FQNovelResponse<FQBatchFullResponse> batchResponse = batchFull(itemIds, request.getBookId(), false, requestedDevice, successfulDeviceRef).get();
+                FQNovelResponse<FQBatchFullResponse> batchResponse = batchFullSync(itemIds, request.getBookId(), false, requestedDevice, successfulDeviceRef);
 
                 if (batchResponse.getCode() != 0 || batchResponse.getData() == null) {
                     return FQNovelResponse.error("获取章节内容失败: " + batchResponse.getMessage());
@@ -690,7 +712,6 @@ public class FQNovelService {
                     request.getBookId(), request.getChapterId(), e);
                 return FQNovelResponse.error("获取章节内容失败: " + e.getMessage());
             }
-        });
     }
 
     /**
@@ -739,7 +760,13 @@ public class FQNovelService {
      * @return 批量章节响应
      */
     public CompletableFuture<FQNovelResponse<FQBatchChapterResponse>> getBatchChapterContent(FQBatchChapterRequest request) {
-        return CompletableFuture.supplyAsync(() -> {
+        return async(() -> getBatchChapterContentSync(request));
+    }
+
+    /**
+     * 批量获取章节内容（同步实现），供 FullBookDownloadService 等池内调用方使用。
+     */
+    public FQNovelResponse<FQBatchChapterResponse> getBatchChapterContentSync(FQBatchChapterRequest request) {
             try {
                 // 验证参数
                 if (request.getBookId() == null || request.getBookId().trim().isEmpty()) {
@@ -784,7 +811,7 @@ public class FQNovelService {
 
                 // 调用批量获取API
                 String itemIdsStr = String.join(",", itemIds);
-                FQNovelResponse<FQBatchFullResponse> batchResponse = batchFull(itemIdsStr, request.getBookId(), true, requestedDevice, successfulDeviceRef).get();
+                FQNovelResponse<FQBatchFullResponse> batchResponse = batchFullSync(itemIdsStr, request.getBookId(), true, requestedDevice, successfulDeviceRef);
 
                 if (batchResponse.getCode() != 0 || batchResponse.getData() == null) {
                     return FQNovelResponse.error("获取批量章节内容失败: " + batchResponse.getMessage());
@@ -928,7 +955,6 @@ public class FQNovelService {
                     request.getBookId(), request.getChapterRange(), e);
                 return FQNovelResponse.error("批量获取章节内容失败: " + e.getMessage());
             }
-        });
     }
 
     private int resolveMaxAttempts(DeviceInfo requestedDevice) {
@@ -1036,8 +1062,8 @@ public class FQNovelService {
             directoryRequest.setBookType(0);
             directoryRequest.setNeedVersion(true);
 
-            // 获取书籍目录
-            FQNovelResponse<FQDirectoryResponse> directoryResponse = fqSearchService.getBookDirectory(directoryRequest).get();
+            // 获取书籍目录（同步调用，避免线程池嵌套等待）
+            FQNovelResponse<FQDirectoryResponse> directoryResponse = fqSearchService.fetchBookDirectory(directoryRequest);
 
             if (directoryResponse.getCode() != 0 || directoryResponse.getData() == null) {
                 log.error("获取书籍目录失败 - bookId: {}, error: {}", bookId, directoryResponse.getMessage());

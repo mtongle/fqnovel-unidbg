@@ -25,14 +25,14 @@ import static java.util.concurrent.CompletableFuture.delayedExecutor;
 @Service
 public class FQSearchService {
 
-    @Resource(name = "fqEncryptWorker")
-    private FQEncryptServiceWorker fqEncryptServiceWorker;
-
     @Resource
     private FQApiUtils fqApiUtils;
 
     @Resource
     private DevicePoolService devicePoolService;
+
+    @Resource
+    private SignatureSupport signatureSupport;
 
     @Resource
     private RestTemplate restTemplate;
@@ -229,17 +229,7 @@ public class FQSearchService {
                 Map<String, String> headers = fqApiUtils.buildCommonHeaders(currentDevice);
                 headers.put("Authorization", "Bearer");
 
-                Map<String, String> signedHeaders = fqEncryptServiceWorker.generateSignatureHeaders(fullUrl, headers).get();
-
-                // 签名失败时返回 {"error": ...}，不能当 HTTP header 静默发出
-                if (signedHeaders.containsKey("error")) {
-                    log.warn("搜索签名生成失败: {} - query: {}", signedHeaders.get("error"), searchRequest.getQuery());
-                    throw new RuntimeException("签名生成失败: " + signedHeaders.get("error"));
-                }
-
-                HttpHeaders httpHeaders = new HttpHeaders();
-                signedHeaders.forEach(httpHeaders::set);
-                headers.forEach(httpHeaders::set);
+                HttpHeaders httpHeaders = signatureSupport.buildSignedHeaders(fullUrl, headers, "搜索");
 
                 HttpEntity<String> entity = new HttpEntity<>(httpHeaders);
                 URI uri = URI.create(fullUrl);
@@ -280,7 +270,7 @@ public class FQSearchService {
      * @return 搜索结果
      */
     public CompletableFuture<FQNovelResponse<FQSearchResponse>> searchBooks(FQSearchRequest searchRequest) {
-        return CompletableFuture.supplyAsync(() -> performSearchInternal(searchRequest));
+        return CompletableFuture.supplyAsync(() -> performSearchInternal(searchRequest), bizExecutor);
     }
 
     /**
@@ -290,62 +280,60 @@ public class FQSearchService {
      * @return 书籍目录
      */
     public CompletableFuture<FQNovelResponse<FQDirectoryResponse>> getBookDirectory(FQDirectoryRequest directoryRequest) {
-        return CompletableFuture.supplyAsync(() -> {
-            int maxAttempts = Math.max(2, devicePoolService.getTargetPoolSize() + 1);
-            for (int attempt = 1; attempt <= maxAttempts; attempt++) {
-                DeviceInfo currentDevice = devicePoolService.nextDevice();
-                try {
-                    FQVariable var = new FQVariable(currentDevice);
+        return CompletableFuture.supplyAsync(() -> fetchBookDirectory(directoryRequest), bizExecutor);
+    }
 
-                    String url = fqApiUtils.getSearchBaseUrl()
-                        + "/reading/bookapi/directory/all_items/v";
-                    Map<String, String> params = fqApiUtils.buildDirectoryParams(var, directoryRequest);
-                    String fullUrl = fqApiUtils.buildUrlWithParams(url, params);
+    /**
+     * 获取书籍目录（同步实现）。
+     *
+     * 已经运行在线程池中的调用方（FQNovelService / FullBookDownloadService）直接调用本方法，
+     * 避免「池内任务提交任务再 .get()」造成线程池自锁。
+     */
+    public FQNovelResponse<FQDirectoryResponse> fetchBookDirectory(FQDirectoryRequest directoryRequest) {
+        int maxAttempts = Math.max(2, devicePoolService.getTargetPoolSize() + 1);
+        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+            DeviceInfo currentDevice = devicePoolService.nextDevice();
+            try {
+                FQVariable var = new FQVariable(currentDevice);
 
-                    Map<String, String> headers = fqApiUtils.buildCommonHeaders(currentDevice);
-                    Map<String, String> signedHeaders = fqEncryptServiceWorker.generateSignatureHeaders(fullUrl, headers).get();
+                String url = fqApiUtils.getSearchBaseUrl()
+                    + "/reading/bookapi/directory/all_items/v";
+                Map<String, String> params = fqApiUtils.buildDirectoryParams(var, directoryRequest);
+                String fullUrl = fqApiUtils.buildUrlWithParams(url, params);
 
-                    // 签名失败时返回 {"error": ...}，不能当 HTTP header 静默发出
-                    if (signedHeaders.containsKey("error")) {
-                        log.warn("目录签名生成失败: {} - bookId: {}", signedHeaders.get("error"), directoryRequest.getBookId());
-                        throw new RuntimeException("签名生成失败: " + signedHeaders.get("error"));
-                    }
+                Map<String, String> headers = fqApiUtils.buildCommonHeaders(currentDevice);
+                HttpHeaders httpHeaders = signatureSupport.buildSignedHeaders(fullUrl, headers, "目录");
 
-                    HttpHeaders httpHeaders = new HttpHeaders();
-                    signedHeaders.forEach(httpHeaders::set);
-                    headers.forEach(httpHeaders::set);
+                HttpEntity<String> entity = new HttpEntity<>(httpHeaders);
+                ResponseEntity<byte[]> response = restTemplate.exchange(fullUrl, HttpMethod.GET, entity, byte[].class);
 
-                    HttpEntity<String> entity = new HttpEntity<>(httpHeaders);
-                    ResponseEntity<byte[]> response = restTemplate.exchange(fullUrl, HttpMethod.GET, entity, byte[].class);
-
-                    String responseBody = decompressGzipResponse(response.getBody());
-                    if (responseBody.trim().isEmpty()) {
-                        throw new RuntimeException("EMPTY_RESPONSE");
-                    }
-
-                    JsonNode rootNode = objectMapper.readTree(responseBody);
-                    JsonNode dataNode = rootNode.get("data");
-                    FQDirectoryResponse directoryResponse = objectMapper.treeToValue(dataNode, FQDirectoryResponse.class);
-
-                    enhanceChapterList(directoryResponse);
-                    return FQNovelResponse.success(directoryResponse);
-                } catch (Exception e) {
-                    if (isEmptyResponseError(e)) {
-                        log.warn("目录接口空响应，剔除并补充设备后重试。attempt={}/{}, deviceId={}",
-                            attempt,
-                            maxAttempts,
-                            currentDevice != null ? currentDevice.getDeviceId() : null);
-                        devicePoolService.removeAndReplenish(currentDevice, "directory empty response");
-                        continue;
-                    }
-
-                    log.error("获取书籍目录失败 - bookId: {}, attempt={}", directoryRequest.getBookId(), attempt, e);
-                    return FQNovelResponse.error("获取书籍目录失败: " + e.getMessage());
+                String responseBody = decompressGzipResponse(response.getBody());
+                if (responseBody.trim().isEmpty()) {
+                    throw new RuntimeException("EMPTY_RESPONSE");
                 }
-            }
 
-            return FQNovelResponse.error("获取书籍目录失败: 设备池重试后仍为空响应");
-        });
+                JsonNode rootNode = objectMapper.readTree(responseBody);
+                JsonNode dataNode = rootNode.get("data");
+                FQDirectoryResponse directoryResponse = objectMapper.treeToValue(dataNode, FQDirectoryResponse.class);
+
+                enhanceChapterList(directoryResponse);
+                return FQNovelResponse.success(directoryResponse);
+            } catch (Exception e) {
+                if (isEmptyResponseError(e)) {
+                    log.warn("目录接口空响应，剔除并补充设备后重试。attempt={}/{}, deviceId={}",
+                        attempt,
+                        maxAttempts,
+                        currentDevice != null ? currentDevice.getDeviceId() : null);
+                    devicePoolService.removeAndReplenish(currentDevice, "directory empty response");
+                    continue;
+                }
+
+                log.error("获取书籍目录失败 - bookId: {}, attempt={}", directoryRequest.getBookId(), attempt, e);
+                return FQNovelResponse.error("获取书籍目录失败: " + e.getMessage());
+            }
+        }
+
+        return FQNovelResponse.error("获取书籍目录失败: 设备池重试后仍为空响应");
     }
 
     /**
@@ -361,6 +349,8 @@ public class FQSearchService {
 
         List<FQDirectoryResponse.ItemData> itemDataList = directoryResponse.getItemDataList();
         int totalChapters = itemDataList.size();
+        // SimpleDateFormat 非线程安全，按调用创建一次（而不是每个章节 new 一个）
+        java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
 
         for (int i = 0; i < totalChapters; i++) {
             FQDirectoryResponse.ItemData item = itemDataList.get(i);
@@ -375,7 +365,6 @@ public class FQSearchService {
             if (item.getFirstPassTime() != null && item.getFirstPassTime() > 0) {
                 try {
                     long timestamp = item.getFirstPassTime() * 1000L; // 转换为毫秒
-                    java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
                     item.setFirstPassTimeStr(sdf.format(new java.util.Date(timestamp)));
                 } catch (Exception e) {
                     log.warn("格式化时间失败 - timestamp: {}", item.getFirstPassTime(), e);

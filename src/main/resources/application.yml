@@ -9,11 +9,26 @@ application:
     dynarmic: false
     verbose: false
     async: true
+    # 签名 worker（= IdleFQ 模拟器实例）数量：每个实例约数百 MB 内存，
+    # 池大小按「并发签名吞吐」而非 CPU 核数决定，4 个足够（单次签名 ~10-50ms）。
+    worker-pool-size: 4
+    # 启动后预热 1 个 worker，避免首个签名请求承担 1-3 秒引擎初始化
+    warmup: true
+    # borrow 等待上限：池满时最多等 2 秒，超时返回「繁忙」而不是无限阻塞
+    signature-borrow-timeout-ms: 2000
+  signature-cache:
+    # 签名 URL 带毫秒时间戳，缓存仅用于合并同一请求的并发/瞬时重试
+    max-size: 2048
+    # 必须远小于 X-Khronos 服务端容忍窗口
+    ttl-seconds: 120
   http-client:
     connect-timeout-ms: 5000
     read-timeout-ms: 15000
     max-connections: 50
     max-connections-per-route: 20
+    validate-after-inactivity-ms: 30000
+    evict-idle-seconds: 60
+    connection-ttl-seconds: 120
 fq:
   api:
     base-url: https://api5-normal-sinfonlineb.fqnovel.com
@@ -33,12 +48,16 @@ spring:
     execution:
       pool:
         allow-core-thread-timeout: true
-        core-size: 8
+        core-size: 16
         keep-alive: 60s
-        max-size: 8
+        max-size: 32
+        # 有界队列：避免无界堆积把内存吃满；满后由调用线程执行（CallerRuns）
+        queue-capacity: 500
   sleuth:
     sampler:
-      probability: 0.1
+      # 未配置 zipkin/collector，采样率只影响日志 traceId 的完整度；100% 开销可忽略，
+      # 便于把 HTTP 请求与 biz-pool 内的异步任务日志串起来排查
+      probability: 1.0
     async:
       enabled: true
       configurer:
@@ -48,13 +67,15 @@ spring:
     port: 26586
     # 密码通过环境变量注入：spring.redis.password=${REDIS_PASSWORD:}
     database: 0
-    timeout: 5000ms
+    timeout: 3000ms
     lettuce:
       pool:
-        max-active: 8
+        # 注意：连接池参数需要 classpath 中存在 commons-pool2 才生效（当前 pom 未引入，见交付报告）
+        max-active: 16
         max-idle: 8
-        min-idle: 0
-        max-wait: -1ms
+        min-idle: 2
+        # 不能用 -1（无限等待）：池耗尽时快速失败，由 RedisService 降级
+        max-wait: 2000ms
 logging:
   level:
     root: info

@@ -1,8 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE configuration>
 
+<!--
+  说明：只 include defaults.xml（属性/转换器），不再 include base.xml。
+  base.xml 自带一个 CONSOLE appender 与 root 引用；本文件再定义 root+CONSOLE 会让
+  同一行日志被两个 ConsoleAppender 各输出一次（此前控制台重复日志的根因）。
+-->
 <configuration scan="true">
-    <include resource="org/springframework/boot/logging/logback/base.xml"/>
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+
     <!-- File appender to capture runtime stacktraces -->
     <appender name="FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
         <file>target/spring-boot.log</file>
@@ -14,6 +20,14 @@
             <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level %logger{36} - %msg%n</pattern>
             <charset>UTF-8</charset>
         </encoder>
+    </appender>
+
+    <!-- 文件写入异步化：请求线程只入队，避免磁盘 IO 抖动拖慢接口 -->
+    <appender name="ASYNC_FILE" class="ch.qos.logback.classic.AsyncAppender">
+        <queueSize>1024</queueSize>
+        <discardingThreshold>0</discardingThreshold>
+        <neverBlock>true</neverBlock>
+        <appender-ref ref="FILE"/>
     </appender>
 
     <!-- Console appender with color and traceId -->
@@ -45,7 +59,7 @@
 
     <root level="INFO">
         <appender-ref ref="CONSOLE"/>
-        <appender-ref ref="FILE"/>
+        <appender-ref ref="ASYNC_FILE"/>
     </root>
 
 </configuration>

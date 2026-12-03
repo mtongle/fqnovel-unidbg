@@ -1,6 +1,8 @@
 package com.anjia.unidbgserver.config;
 
+import lombok.extern.slf4j.Slf4j;
 import org.apache.http.client.config.RequestConfig;
+import org.apache.http.config.SocketConfig;
 import org.apache.http.impl.client.CloseableHttpClient;
 import org.apache.http.impl.client.HttpClientBuilder;
 import org.apache.http.impl.conn.PoolingHttpClientConnectionManager;
@@ -10,8 +12,16 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.http.client.HttpComponentsClientHttpRequestFactory;
 import org.springframework.web.client.RestTemplate;
 
+import javax.annotation.PreDestroy;
 import java.util.concurrent.TimeUnit;
 
+/**
+ * RestTemplate / Apache HttpClient 连接池配置。
+ *
+ * 资源管理：CloseableHttpClient 与连接池在容器关闭时显式 close/shutdown，
+ * 原先只建不关，热部署或测试反复起容器会泄漏连接与 evictor 线程。
+ */
+@Slf4j
 @Configuration
 public class HttpClientConfig {
 
@@ -27,12 +37,32 @@ public class HttpClientConfig {
     @Value("${application.http-client.max-connections-per-route:20}")
     private int maxConnectionsPerRoute;
 
+    /** 连接空闲多久后校验可用性（毫秒），避免复用到已被对端关闭的连接 */
+    @Value("${application.http-client.validate-after-inactivity-ms:30000}")
+    private int validateAfterInactivityMs;
+
+    /** 后台清理空闲连接的周期（秒） */
+    @Value("${application.http-client.evict-idle-seconds:60}")
+    private long evictIdleSeconds;
+
+    /** 连接最大存活时间（秒），防止长连接被服务端/中间设备静默断开 */
+    @Value("${application.http-client.connection-ttl-seconds:120}")
+    private long connectionTtlSeconds;
+
+    private CloseableHttpClient httpClient;
+
     @Bean
     public RestTemplate restTemplate() {
         PoolingHttpClientConnectionManager connectionManager = new PoolingHttpClientConnectionManager();
         connectionManager.setMaxTotal(maxConnections);
         connectionManager.setDefaultMaxPerRoute(maxConnectionsPerRoute);
-        connectionManager.setValidateAfterInactivity(30000);
+        connectionManager.setValidateAfterInactivity(validateAfterInactivityMs);
+        // 小包签名/JSON 请求对延迟敏感：开启 TCP_NODELAY，并保持长连接探测
+        connectionManager.setDefaultSocketConfig(SocketConfig.custom()
+            .setTcpNoDelay(true)
+            .setSoKeepAlive(true)
+            .setSoTimeout(readTimeoutMs)
+            .build());
 
         RequestConfig requestConfig = RequestConfig.custom()
             .setConnectTimeout(connectTimeoutMs)
@@ -40,12 +70,15 @@ public class HttpClientConfig {
             .setConnectionRequestTimeout(connectTimeoutMs)
             .build();
 
-        CloseableHttpClient httpClient = HttpClientBuilder.create()
+        this.httpClient = HttpClientBuilder.create()
             .setConnectionManager(connectionManager)
             .setDefaultRequestConfig(requestConfig)
-            .evictIdleConnections(60, TimeUnit.SECONDS)
-            .setConnectionTimeToLive(120, TimeUnit.SECONDS)
+            .evictIdleConnections(evictIdleSeconds, TimeUnit.SECONDS)
+            .setConnectionTimeToLive(connectionTtlSeconds, TimeUnit.SECONDS)
             .disableCookieManagement()
+            // 关闭 HttpClient 内建重试：签名 URL 带时间戳，重试策略统一由 service 层控制，
+            // 避免一次调用在底层被放大成 3 次（与业务重试叠加）。
+            .disableAutomaticRetries()
             .build();
 
         HttpComponentsClientHttpRequestFactory factory = new HttpComponentsClientHttpRequestFactory(httpClient);
@@ -53,6 +86,20 @@ public class HttpClientConfig {
         factory.setReadTimeout(readTimeoutMs);
         factory.setConnectionRequestTimeout(connectTimeoutMs);
 
+        log.info("HttpClient 连接池初始化完成: max={}, perRoute={}, connectTimeout={}ms, readTimeout={}ms",
+                maxConnections, maxConnectionsPerRoute, connectTimeoutMs, readTimeoutMs);
         return new RestTemplate(factory);
+    }
+
+    @PreDestroy
+    public void destroy() {
+        if (httpClient != null) {
+            try {
+                httpClient.close();
+                log.info("HttpClient 已关闭");
+            } catch (Exception e) {
+                log.warn("关闭 HttpClient 失败: {}", e.getMessage());
+            }
+        }
     }
 }

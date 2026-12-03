@@ -50,7 +50,12 @@ public class LoggingAspect {
 
     @Around("controllerMethods()")
     public Object logRequestResponse(ProceedingJoinPoint joinPoint) throws Throwable {
-        ServletRequestAttributes attrs = (ServletRequestAttributes) RequestContextHolder.currentRequestAttributes();
+        ServletRequestAttributes attrs =
+                (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
+        if (attrs == null) {
+            // 非 Web 线程（如定时任务直接调用 controller 方法）没有请求上下文，直接放行
+            return joinPoint.proceed();
+        }
         HttpServletRequest request = attrs.getRequest();
         String method = request.getMethod();
         String requestURI = request.getRequestURI();
@@ -77,10 +82,11 @@ public class LoggingAspect {
         if (!redactBody && ("POST".equalsIgnoreCase(method) || "PUT".equalsIgnoreCase(method) ||
             "PATCH".equalsIgnoreCase(method))) {
             body = readCachedBody(request);
-            body = TOKEN_PATTERN.matcher(body).replaceAll("\"$1\":\"****\"");
+            // 先截断再跑正则：避免对超大 body 做无谓的全量脱敏扫描
             if (body.length() > MAX_BODY_LENGTH) {
                 body = body.substring(0, MAX_BODY_LENGTH) + "...";
             }
+            body = TOKEN_PATTERN.matcher(body).replaceAll("\"$1\":\"****\"");
         } else if (redactBody) {
             body = "[REDACTED]";
         }
@@ -92,10 +98,11 @@ public class LoggingAspect {
             Object result = joinPoint.proceed();
             long duration = System.currentTimeMillis() - start;
 
+            // 采样策略：只有慢请求进 WARN；正常响应降到 DEBUG，避免每个请求两条 INFO 刷屏。
             if (duration > SLOW_THRESHOLD_MS) {
                 log.warn("[SLOW REQUEST] PATH={} DURATION={}ms", path, duration);
-            } else {
-                log.info("[RESPONSE] PATH={} DURATION={}ms", path, duration);
+            } else if (log.isDebugEnabled()) {
+                log.debug("[RESPONSE] PATH={} DURATION={}ms", path, duration);
             }
             return result;
         } catch (Exception e) {

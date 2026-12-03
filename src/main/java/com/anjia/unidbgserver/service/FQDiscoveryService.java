@@ -14,6 +14,7 @@ import org.springframework.web.client.RestTemplate;
 import javax.annotation.Resource;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 
 /**
  * FQ小说发现与分类服务
@@ -26,14 +27,17 @@ import java.util.concurrent.CompletableFuture;
 @Service
 public class FQDiscoveryService {
 
-    @Resource(name = "fqEncryptWorker")
-    private FQEncryptServiceWorker fqEncryptServiceWorker;
-
     @Resource
     private FQApiUtils fqApiUtils;
 
     @Resource
     private DevicePoolService devicePoolService;
+
+    @Resource
+    private SignatureSupport signatureSupport;
+
+    @Resource(name = "bizExecutor")
+    private Executor bizExecutor;
 
     private final RestTemplate restTemplate;
     private final ObjectMapper objectMapper;
@@ -59,18 +63,7 @@ public class FQDiscoveryService {
                     String fullUrl = fqApiUtils.buildUrlWithParams(url, params);
 
                     Map<String, String> headers = fqApiUtils.buildCommonHeaders(currentDevice);
-                    Map<String, String> signedHeaders = fqEncryptServiceWorker
-                            .generateSignatureHeaders(fullUrl, headers).get();
-
-                    // 签名失败时返回 {"error": ...}，不能当 HTTP header 静默发出
-                    if (signedHeaders.containsKey("error")) {
-                        log.warn("分类发现页签名生成失败: {}", signedHeaders.get("error"));
-                        throw new RuntimeException("签名生成失败: " + signedHeaders.get("error"));
-                    }
-
-                    HttpHeaders httpHeaders = new HttpHeaders();
-                    signedHeaders.forEach(httpHeaders::set);
-                    headers.forEach(httpHeaders::set);
+                    HttpHeaders httpHeaders = signatureSupport.buildSignedHeaders(fullUrl, headers, "分类发现页");
 
                     HttpEntity<String> entity = new HttpEntity<>(httpHeaders);
                     ResponseEntity<byte[]> response = restTemplate.exchange(
@@ -99,7 +92,7 @@ public class FQDiscoveryService {
                 }
             }
             return FQNovelResponse.error("获取分类发现页失败: 设备池重试后仍为空响应");
-        });
+        }, bizExecutor);
     }
 
     /**
@@ -120,18 +113,7 @@ public class FQDiscoveryService {
                     String fullUrl = fqApiUtils.buildUrlWithParams(url, params);
 
                     Map<String, String> headers = fqApiUtils.buildCommonHeaders(currentDevice);
-                    Map<String, String> signedHeaders = fqEncryptServiceWorker
-                            .generateSignatureHeaders(fullUrl, headers).get();
-
-                    // 签名失败时返回 {"error": ...}，不能当 HTTP header 静默发出
-                    if (signedHeaders.containsKey("error")) {
-                        log.warn("分类落地页签名生成失败: {}", signedHeaders.get("error"));
-                        throw new RuntimeException("签名生成失败: " + signedHeaders.get("error"));
-                    }
-
-                    HttpHeaders httpHeaders = new HttpHeaders();
-                    signedHeaders.forEach(httpHeaders::set);
-                    headers.forEach(httpHeaders::set);
+                    HttpHeaders httpHeaders = signatureSupport.buildSignedHeaders(fullUrl, headers, "分类落地页");
 
                     HttpEntity<String> entity = new HttpEntity<>(httpHeaders);
                     ResponseEntity<byte[]> response = restTemplate.exchange(
@@ -157,7 +139,7 @@ public class FQDiscoveryService {
                 }
             }
             return FQNovelResponse.error("获取分类书籍列表失败: 设备池重试后仍为空响应");
-        });
+        }, bizExecutor);
     }
 
     /**
@@ -176,18 +158,7 @@ public class FQDiscoveryService {
                     String fullUrl = fqApiUtils.buildUrlWithParams(url, params);
 
                     Map<String, String> headers = fqApiUtils.buildCommonHeaders(currentDevice);
-                    Map<String, String> signedHeaders = fqEncryptServiceWorker
-                            .generateSignatureHeaders(fullUrl, headers).get();
-
-                    // 签名失败时返回 {"error": ...}，不能当 HTTP header 静默发出
-                    if (signedHeaders.containsKey("error")) {
-                        log.warn("分类Cell数据签名生成失败: {}", signedHeaders.get("error"));
-                        throw new RuntimeException("签名生成失败: " + signedHeaders.get("error"));
-                    }
-
-                    HttpHeaders httpHeaders = new HttpHeaders();
-                    signedHeaders.forEach(httpHeaders::set);
-                    headers.forEach(httpHeaders::set);
+                    HttpHeaders httpHeaders = signatureSupport.buildSignedHeaders(fullUrl, headers, "分类Cell数据");
 
                     HttpEntity<String> entity = new HttpEntity<>(httpHeaders);
                     ResponseEntity<byte[]> response = restTemplate.exchange(
@@ -226,7 +197,7 @@ public class FQDiscoveryService {
                 }
             }
             return FQNovelResponse.error("获取分类Cell数据失败: 设备池重试后仍为空响应");
-        });
+        }, bizExecutor);
     }
 
     // ==================== 参数构建 ====================

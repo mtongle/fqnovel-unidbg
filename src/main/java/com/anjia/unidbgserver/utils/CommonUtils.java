@@ -2,6 +2,8 @@ package com.anjia.unidbgserver.utils;
 
 import lombok.extern.slf4j.Slf4j;
 
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
@@ -86,6 +88,27 @@ public final class CommonUtils {
     }
 
     /**
+     * 将 header Map 拼装为 unidbg 需要的 "key\r\nvalue\r\n..." 字符串。
+     *
+     * 原先 FQEncryptService / FQEncryptServiceWorker / IdleFQ 三处各写一遍，
+     * 这里统一实现，保证三处拼接结果逐字节一致（含末尾不保留 \r\n）。
+     */
+    public static String buildHeaderString(Map<String, String> headerMap) {
+        if (headerMap == null || headerMap.isEmpty()) {
+            return "";
+        }
+        StringBuilder builder = new StringBuilder(headerMap.size() * 32);
+        for (Map.Entry<String, String> entry : headerMap.entrySet()) {
+            builder.append(entry.getKey()).append("\r\n")
+                .append(entry.getValue()).append("\r\n");
+        }
+        if (builder.length() >= 2) {
+            builder.setLength(builder.length() - 2);
+        }
+        return builder.toString();
+    }
+
+    /**
      * 返回第一个非空值
      */
     public static String firstNonBlank(String... values) {
@@ -147,7 +170,7 @@ public final class CommonUtils {
     public static String urlEncode(String s) {
         if (s == null) return "";
         try {
-            return java.net.URLEncoder.encode(s, "UTF-8");
+            return java.net.URLEncoder.encode(s, StandardCharsets.UTF_8.name());
         } catch (Exception e) {
             return s;
         }

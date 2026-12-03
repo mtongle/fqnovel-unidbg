@@ -22,6 +22,7 @@ import com.github.unidbg.virtualmodule.android.AndroidModule;
 import com.github.unidbg.virtualmodule.android.JniGraphics;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.map.LinkedMap;
+import org.apache.commons.io.FileUtils;
 
 import java.io.File;
 import java.io.IOException;
@@ -58,6 +59,9 @@ public class IdleFQ extends AbstractJni implements IOResolver<AndroidFileIO> {
     private File tempSoCShareFile;
     private File tempRootfsDir;
     private File tempMsCertFile;
+
+    /** 证书文件字节缓存：MS->b(16777218) 每次签名都会读取，缓存后避免重复磁盘 IO */
+    private volatile byte[] certificateBytes;
 
     public IdleFQ(boolean loggable) {
         this.loggable = loggable;
@@ -108,8 +112,12 @@ public class IdleFQ extends AbstractJni implements IOResolver<AndroidFileIO> {
 
             log.info("IdleFQ初始化完成");
         } catch (Exception e) {
-            log.error("IdleFQ初始化失败", e);
-            throw new RuntimeException("IdleFQ初始化失败", e);
+            // 初始化中途失败：清掉已创建的 rootfs 目录，避免每次失败泄漏一个临时目录
+            if (tempRootfsDir != null && tempRootfsDir.exists()) {
+                FileUtils.deleteQuietly(tempRootfsDir);
+            }
+            // 这里只抛出，由 FQEncryptService 统一记录一次（避免同一失败在 3 层各打一份堆栈）
+            throw new IllegalStateException("IdleFQ初始化失败: " + e.getMessage(), e);
         }
     }
 
@@ -123,6 +131,12 @@ public class IdleFQ extends AbstractJni implements IOResolver<AndroidFileIO> {
             tempSoCShareFile = TempFileUtils.getTempFile(SO_C_SHARE_PATH);
             tempMsCertFile = TempFileUtils.getTempFile(MS_CERT_FILE_PATH);
 
+            // 资源缺失时必须在这里失败并给出明确信息，否则会在 unidbg 内部抛 NPE，难以定位
+            requireFile(tempApkFile, APK_PATH);
+            requireFile(tempSoMetasecMlFile, SO_METASEC_ML_PATH);
+            requireFile(tempSoCShareFile, SO_C_SHARE_PATH);
+            requireFile(tempMsCertFile, MS_CERT_FILE_PATH);
+
             // 处理rootfs目录
             tempRootfsDir = createTempDir("fq_rootfs");
 
@@ -133,9 +147,16 @@ public class IdleFQ extends AbstractJni implements IOResolver<AndroidFileIO> {
                 log.debug("临时证书文件: {}", tempMsCertFile.getAbsolutePath());
                 log.debug("临时rootfs目录: {}", tempRootfsDir.getAbsolutePath());
             }
+        } catch (IOException e) {
+            throw e;
         } catch (Exception e) {
-            log.error("初始化临时文件失败", e);
             throw new IOException("初始化临时文件失败", e);
+        }
+    }
+
+    private void requireFile(File file, String classpathPath) throws IOException {
+        if (file == null || !file.isFile()) {
+            throw new IOException("无法从 classpath 提取资源: " + classpathPath);
         }
     }
 
@@ -281,18 +302,22 @@ public class IdleFQ extends AbstractJni implements IOResolver<AndroidFileIO> {
             case 16777233:
                 return new StringObject(vm, "6.8.1.32");
             case 16777218: {
-                // 返回证书文件的字节数组
+                // 返回证书文件的字节数组（只读一次，后续复用同一份字节）
                 try {
-                    if (tempMsCertFile != null && tempMsCertFile.exists()) {
-                        byte[] fileData = Files.readAllBytes(tempMsCertFile.toPath());
-                        if (loggable) {
-                            log.debug("成功读取证书文件: {} bytes", fileData.length);
+                    byte[] fileData = certificateBytes;
+                    if (fileData == null) {
+                        if (tempMsCertFile != null && tempMsCertFile.exists()) {
+                            fileData = Files.readAllBytes(tempMsCertFile.toPath());
+                            certificateBytes = fileData;
+                            if (loggable) {
+                                log.debug("成功读取证书文件: {} bytes", fileData.length);
+                            }
+                        } else {
+                            log.warn("证书文件不存在: {}", tempMsCertFile);
+                            return null;
                         }
-                        return new ByteArray(vm, fileData);
-                    } else {
-                        log.warn("证书文件不存在: {}", tempMsCertFile);
-                        return null;
                     }
+                    return new ByteArray(vm, fileData);
                 } catch (IOException e) {
                     log.error("读取证书文件失败", e);
                     return null;
@@ -440,6 +465,11 @@ public class IdleFQ extends AbstractJni implements IOResolver<AndroidFileIO> {
             } catch (Exception e) {
                 log.error("关闭模拟器失败", e);
             }
+        }
+        // 每个 IdleFQ 实例独享一个 rootfs 临时目录；reset 重建时必须删除，否则进程长期运行会累积垃圾目录
+        if (tempRootfsDir != null && tempRootfsDir.exists()) {
+            FileUtils.deleteQuietly(tempRootfsDir);
+            tempRootfsDir = null;
         }
     }
 }

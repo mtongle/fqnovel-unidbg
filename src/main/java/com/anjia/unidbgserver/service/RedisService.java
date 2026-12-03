@@ -2,24 +2,34 @@ package com.anjia.unidbgserver.service;
 
 import com.anjia.unidbgserver.dto.FQNovelBookInfo;
 import com.anjia.unidbgserver.dto.FQNovelChapterInfo;
-import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.connection.RedisConnection;
 import org.springframework.data.redis.core.Cursor;
+import org.springframework.data.redis.core.RedisOperations;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.ScanOptions;
+import org.springframework.data.redis.core.SessionCallback;
 import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
 /**
- * Redis服务类
+ * Redis 缓存服务。
+ *
+ * 定位：Redis 在这里是「缓存 + 断点续传记录」，不是唯一数据源。
+ * 因此所有操作对 Redis 故障采取 fail-soft：读失败返回 null/空集合/ false，
+ * 写失败仅 WARN，让上层回退到官方 API，而不是让一次缓存抖动升级成 500。
  */
 @Slf4j
 @Service
@@ -35,6 +45,9 @@ public class RedisService {
     private static final String BOOK_CHAPTERS_KEY_PREFIX = "novel:book:chapters:";
     private static final int DEFAULT_EXPIRE_DAYS = 7; // 默认7天过期
 
+    /** 批量删除时单次 DEL 的最大 key 数，避免超大命令阻塞 Redis */
+    private static final int DELETE_BATCH_SIZE = 500;
+
     /**
      * 保存章节信息到Redis
      */
@@ -42,18 +55,26 @@ public class RedisService {
         try {
             String key = CHAPTER_KEY_PREFIX + bookId + ":" + chapterId;
             String value = objectMapper.writeValueAsString(chapterInfo);
-            
-            redisTemplate.opsForValue().set(key, value, DEFAULT_EXPIRE_DAYS, TimeUnit.DAYS);
-            
-            // 将章节ID添加到书籍的章节列表中
             String bookChaptersKey = BOOK_CHAPTERS_KEY_PREFIX + bookId;
-            redisTemplate.opsForSet().add(bookChaptersKey, chapterId);
-            redisTemplate.expire(bookChaptersKey, DEFAULT_EXPIRE_DAYS, TimeUnit.DAYS);
-            
+
+            // SET + SADD + EXPIRE 合并为一次 pipeline，批量下载时 RTT 从 3 次降为 1 次
+            redisTemplate.executePipelined(new SessionCallback<Object>() {
+                @Override
+                @SuppressWarnings("unchecked")
+                public <K, V> Object execute(RedisOperations<K, V> operations) {
+                    RedisOperations<String, String> ops = (RedisOperations<String, String>) operations;
+                    ops.opsForValue().set(key, value, DEFAULT_EXPIRE_DAYS, TimeUnit.DAYS);
+                    ops.opsForSet().add(bookChaptersKey, chapterId);
+                    ops.expire(bookChaptersKey, DEFAULT_EXPIRE_DAYS, TimeUnit.DAYS);
+                    return null;
+                }
+            });
+
             log.debug("章节保存到Redis成功 - bookId: {}, chapterId: {}", bookId, chapterId);
-            
-        } catch (JsonProcessingException e) {
-            log.error("保存章节到Redis失败 - bookId: {}, chapterId: {}", bookId, chapterId, e);
+
+        } catch (Exception e) {
+            log.warn("保存章节到Redis失败（不影响本次阅读）- bookId: {}, chapterId: {}, error: {}",
+                    bookId, chapterId, e.getMessage());
         }
     }
 
@@ -64,15 +85,13 @@ public class RedisService {
         try {
             String key = CHAPTER_KEY_PREFIX + bookId + ":" + chapterId;
             String value = redisTemplate.opsForValue().get(key);
-            
             if (value != null) {
                 return objectMapper.readValue(value, FQNovelChapterInfo.class);
             }
-            
-        } catch (JsonProcessingException e) {
-            log.error("从Redis获取章节失败 - bookId: {}, chapterId: {}", bookId, chapterId, e);
+        } catch (Exception e) {
+            log.warn("从Redis获取章节失败 - bookId: {}, chapterId: {}, error: {}",
+                    bookId, chapterId, e.getMessage());
         }
-        
         return null;
     }
 
@@ -80,60 +99,58 @@ public class RedisService {
      * 检查章节是否存在于Redis中
      */
     public boolean hasChapter(String bookId, String chapterId) {
-        String key = CHAPTER_KEY_PREFIX + bookId + ":" + chapterId;
-        return Boolean.TRUE.equals(redisTemplate.hasKey(key));
+        return safeGet(() -> Boolean.TRUE.equals(redisTemplate.hasKey(CHAPTER_KEY_PREFIX + bookId + ":" + chapterId)),
+                false, "hasChapter");
     }
 
     /**
      * 获取书籍的所有章节ID列表
      */
-    public java.util.Set<String> getBookChapterIds(String bookId) {
-        String bookChaptersKey = BOOK_CHAPTERS_KEY_PREFIX + bookId;
-        return redisTemplate.opsForSet().members(bookChaptersKey);
+    public Set<String> getBookChapterIds(String bookId) {
+        return safeGet(() -> redisTemplate.opsForSet().members(BOOK_CHAPTERS_KEY_PREFIX + bookId),
+                Collections.emptySet(), "getBookChapterIds");
     }
 
     /**
      * 删除章节
      */
     public void deleteChapter(String bookId, String chapterId) {
-        String key = CHAPTER_KEY_PREFIX + bookId + ":" + chapterId;
-        redisTemplate.delete(key);
-        
-        // 从书籍章节列表中移除
-        String bookChaptersKey = BOOK_CHAPTERS_KEY_PREFIX + bookId;
-        redisTemplate.opsForSet().remove(bookChaptersKey, chapterId);
-        
-        log.debug("章节从Redis删除成功 - bookId: {}, chapterId: {}", bookId, chapterId);
+        safeRun(() -> {
+            redisTemplate.delete(CHAPTER_KEY_PREFIX + bookId + ":" + chapterId);
+            redisTemplate.opsForSet().remove(BOOK_CHAPTERS_KEY_PREFIX + bookId, chapterId);
+            log.debug("章节从Redis删除成功 - bookId: {}, chapterId: {}", bookId, chapterId);
+        }, "deleteChapter");
     }
 
     /**
      * 删除书籍的所有章节
      */
     public void deleteBookChapters(String bookId) {
-        // 获取所有章节ID
-        java.util.Set<String> chapterIds = getBookChapterIds(bookId);
-        
-        if (chapterIds != null && !chapterIds.isEmpty()) {
-            // 删除所有章节
-            for (String chapterId : chapterIds) {
-                String key = CHAPTER_KEY_PREFIX + bookId + ":" + chapterId;
-                redisTemplate.delete(key);
+        safeRun(() -> {
+            Set<String> chapterIds = getBookChapterIds(bookId);
+            List<String> keys = new ArrayList<>((chapterIds == null ? 0 : chapterIds.size()) + 1);
+            if (chapterIds != null) {
+                for (String chapterId : chapterIds) {
+                    keys.add(CHAPTER_KEY_PREFIX + bookId + ":" + chapterId);
+                }
             }
-        }
-        
-        // 删除书籍章节列表
-        String bookChaptersKey = BOOK_CHAPTERS_KEY_PREFIX + bookId;
-        redisTemplate.delete(bookChaptersKey);
-        
-        log.info("书籍所有章节从Redis删除成功 - bookId: {}", bookId);
+            keys.add(BOOK_CHAPTERS_KEY_PREFIX + bookId);
+
+            // 批量 DEL（每批 500），替代逐章 delete 的 N 次网络往返
+            for (int i = 0; i < keys.size(); i += DELETE_BATCH_SIZE) {
+                int end = Math.min(i + DELETE_BATCH_SIZE, keys.size());
+                redisTemplate.delete(keys.subList(i, end));
+            }
+            log.info("书籍所有章节从Redis删除成功 - bookId: {}, 删除数量: {}", bookId, keys.size());
+        }, "deleteBookChapters");
     }
 
     /**
      * 获取书籍已下载章节数量
      */
     public long getBookDownloadedChapterCount(String bookId) {
-        String bookChaptersKey = BOOK_CHAPTERS_KEY_PREFIX + bookId;
-        Long count = redisTemplate.opsForSet().size(bookChaptersKey);
+        Long count = safeGet(() -> redisTemplate.opsForSet().size(BOOK_CHAPTERS_KEY_PREFIX + bookId),
+                null, "getBookDownloadedChapterCount");
         return count != null ? count : 0;
     }
 
@@ -141,14 +158,14 @@ public class RedisService {
      * 设置键的过期时间
      */
     public void setExpire(String key, long timeout, TimeUnit unit) {
-        redisTemplate.expire(key, timeout, unit);
+        safeRun(() -> redisTemplate.expire(key, timeout, unit), "setExpire");
     }
 
     /**
      * 检查键是否存在
      */
     public boolean hasKey(String key) {
-        return Boolean.TRUE.equals(redisTemplate.hasKey(key));
+        return safeGet(() -> Boolean.TRUE.equals(redisTemplate.hasKey(key)), false, "hasKey");
     }
 
     /** 作品信息 key（TTL 30 天） */
@@ -164,14 +181,12 @@ public class RedisService {
      * 保存作品信息到Redis
      */
     public void saveBookInfo(String bookId, FQNovelBookInfo bookInfo) {
-        try {
+        safeRun(() -> {
             String key = BOOK_INFO_KEY_PREFIX + bookId + BOOK_INFO_KEY_SUFFIX;
             String json = objectMapper.writeValueAsString(bookInfo);
             redisTemplate.opsForValue().set(key, json, BOOK_INFO_EXPIRE);
             log.debug("作品信息保存成功 - bookId: {}", bookId);
-        } catch (Exception e) {
-            log.error("保存作品信息失败 - bookId: {}", bookId, e);
-        }
+        }, "saveBookInfo");
     }
 
     /**
@@ -180,13 +195,13 @@ public class RedisService {
     public FQNovelBookInfo getBookInfo(String bookId) {
         try {
             String key = BOOK_INFO_KEY_PREFIX + bookId + BOOK_INFO_KEY_SUFFIX;
-            String json = (String) redisTemplate.opsForValue().get(key);
+            String json = redisTemplate.opsForValue().get(key);
             if (json != null) {
                 return objectMapper.readValue(json, FQNovelBookInfo.class);
             }
             return null;
         } catch (Exception e) {
-            log.error("获取作品信息失败 - bookId: {}", bookId, e);
+            log.warn("获取作品信息失败 - bookId: {}, error: {}", bookId, e.getMessage());
             return null;
         }
     }
@@ -195,30 +210,27 @@ public class RedisService {
      * 保存章节列表到Redis
      */
     public void saveChapterList(String bookId, List<String> chapterIds) {
-        try {
+        safeRun(() -> {
             String key = BOOK_CHAPTER_LIST_KEY_PREFIX + bookId + BOOK_CHAPTER_LIST_KEY_SUFFIX;
             String json = objectMapper.writeValueAsString(chapterIds);
             redisTemplate.opsForValue().set(key, json, CHAPTER_LIST_EXPIRE);
             log.debug("章节列表保存成功 - bookId: {}, 章节数量: {}", bookId, chapterIds.size());
-        } catch (Exception e) {
-            log.error("保存章节列表失败 - bookId: {}", bookId, e);
-        }
+        }, "saveChapterList");
     }
 
     /**
      * 从Redis获取章节列表
      */
-    @SuppressWarnings("unchecked")
     public List<String> getChapterList(String bookId) {
         try {
             String key = BOOK_CHAPTER_LIST_KEY_PREFIX + bookId + BOOK_CHAPTER_LIST_KEY_SUFFIX;
             String json = (String) redisTemplate.opsForValue().get(key);
             if (json != null) {
-                return objectMapper.readValue(json, List.class);
+                return objectMapper.readValue(json, new TypeReference<List<String>>() {});
             }
             return null;
         } catch (Exception e) {
-            log.error("获取章节列表失败 - bookId: {}", bookId, e);
+            log.warn("获取章节列表失败 - bookId: {}, error: {}", bookId, e.getMessage());
             return null;
         }
     }
@@ -227,26 +239,17 @@ public class RedisService {
      * 检查作品信息是否存在
      */
     public boolean hasBookInfo(String bookId) {
-        try {
-            String key = BOOK_INFO_KEY_PREFIX + bookId + BOOK_INFO_KEY_SUFFIX;
-            return Boolean.TRUE.equals(redisTemplate.hasKey(key));
-        } catch (Exception e) {
-            log.error("检查作品信息失败 - bookId: {}", bookId, e);
-            return false;
-        }
+        return safeGet(() -> Boolean.TRUE.equals(
+                redisTemplate.hasKey(BOOK_INFO_KEY_PREFIX + bookId + BOOK_INFO_KEY_SUFFIX)), false, "hasBookInfo");
     }
 
     /**
      * 检查章节列表是否存在
      */
     public boolean hasChapterList(String bookId) {
-        try {
-            String key = BOOK_CHAPTER_LIST_KEY_PREFIX + bookId + BOOK_CHAPTER_LIST_KEY_SUFFIX;
-            return Boolean.TRUE.equals(redisTemplate.hasKey(key));
-        } catch (Exception e) {
-            log.error("检查章节列表失败 - bookId: {}", bookId, e);
-            return false;
-        }
+        return safeGet(() -> Boolean.TRUE.equals(
+                redisTemplate.hasKey(BOOK_CHAPTER_LIST_KEY_PREFIX + bookId + BOOK_CHAPTER_LIST_KEY_SUFFIX)),
+                false, "hasChapterList");
     }
 
     /**
@@ -259,8 +262,8 @@ public class RedisService {
      * deleteBook 需要同时清理两套，否则会留下孤儿数据。
      */
     public void deleteBook(String bookId) {
-        try {
-            Set<String> keys = new java.util.HashSet<>();
+        safeRun(() -> {
+            Set<String> keys = new HashSet<>();
 
             // 旧前缀：book:{bookId}:*（作品信息 + 旧章节列表）
             Set<String> legacyKeys = scanKeys("book:" + bookId + ":*");
@@ -278,19 +281,21 @@ public class RedisService {
             }
 
             if (!keys.isEmpty()) {
-                redisTemplate.delete(keys);
+                List<String> keyList = new ArrayList<>(keys);
+                for (int i = 0; i < keyList.size(); i += DELETE_BATCH_SIZE) {
+                    int end = Math.min(i + DELETE_BATCH_SIZE, keyList.size());
+                    redisTemplate.delete(keyList.subList(i, end));
+                }
                 log.info("删除作品所有数据成功 - bookId: {}, 删除数量: {}", bookId, keys.size());
             }
-        } catch (Exception e) {
-            log.error("删除作品所有数据失败 - bookId: {}", bookId, e);
-        }
+        }, "deleteBook");
     }
 
     /**
      * 获取所有书籍相关的Redis key
      */
     public Set<String> getAllBookKeys() {
-        Set<String> allKeys = new java.util.HashSet<>();
+        Set<String> allKeys = new HashSet<>();
         
         Set<String> bookInfoKeys = scanKeys("book:*:info");
         if (bookInfoKeys != null) {
@@ -312,7 +317,7 @@ public class RedisService {
     }
 
     private Set<String> scanKeysInternal(String pattern) {
-        Set<String> keys = new java.util.HashSet<>();
+        Set<String> keys = new HashSet<>();
         try {
             redisTemplate.execute((RedisConnection connection) -> {
                 try (Cursor<byte[]> cursor = connection.scan(ScanOptions.scanOptions()
@@ -328,7 +333,7 @@ public class RedisService {
                 return null;
             });
         } catch (Exception e) {
-            log.error("SCAN执行异常 - pattern: {}", pattern, e);
+            log.warn("SCAN执行异常 - pattern: {}, error: {}", pattern, e.getMessage());
         }
         return keys;
     }
@@ -338,5 +343,27 @@ public class RedisService {
      */
     public Set<String> scanKeys(String pattern) {
         return scanKeysInternal(pattern);
+    }
+
+    private <T> T safeGet(Supplier<T> action, T defaultValue, String operation) {
+        try {
+            return action.get();
+        } catch (Exception e) {
+            log.warn("Redis {} 失败，降级返回默认值: {}", operation, e.getMessage());
+            return defaultValue;
+        }
+    }
+
+    @FunctionalInterface
+    private interface ThrowingRunnable {
+        void run() throws Exception;
+    }
+
+    private void safeRun(ThrowingRunnable action, String operation) {
+        try {
+            action.run();
+        } catch (Exception e) {
+            log.warn("Redis {} 失败（已忽略）: {}", operation, e.getMessage());
+        }
     }
 }

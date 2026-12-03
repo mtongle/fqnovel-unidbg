@@ -29,14 +29,14 @@ import java.util.concurrent.ConcurrentHashMap;
 @Service
 public class FQRegisterKeyService {
 
-    @Resource(name = "fqEncryptWorker")
-    private FQEncryptServiceWorker fqEncryptServiceWorker;
-
     @Resource
     private FQApiUtils fqApiUtils;
 
     @Resource
     private DevicePoolService devicePoolService;
+
+    @Resource
+    private SignatureSupport signatureSupport;
 
     @Resource
     private RestTemplate restTemplate;
@@ -189,17 +189,7 @@ public class FQRegisterKeyService {
 
                 long currentTime = System.currentTimeMillis();
                 Map<String, String> headers = fqApiUtils.buildRegisterKeyHeaders(currentDevice, currentTime);
-                Map<String, String> signedHeaders = fqEncryptServiceWorker.generateSignatureHeaders(fullUrl, headers).get();
-
-                // 签名失败时返回 {"error": ...}，不能当 HTTP header 静默发出
-                if (signedHeaders.containsKey("error")) {
-                    log.warn("registerkey签名生成失败: {} - attempt={}", signedHeaders.get("error"), attempt);
-                    throw new RuntimeException("签名生成失败: " + signedHeaders.get("error"));
-                }
-
-                HttpHeaders httpHeaders = new HttpHeaders();
-                signedHeaders.forEach(httpHeaders::set);
-                headers.forEach(httpHeaders::set);
+                HttpHeaders httpHeaders = signatureSupport.buildSignedHeaders(fullUrl, headers, "registerkey");
 
                 // 构造注册密钥载荷：用 AES 加密 server_device_id 作为 content
                 FQRegisterKeyPayload payload = buildRegisterKeyPayload(var);

@@ -9,17 +9,25 @@ import com.github.unidbg.worker.WorkerPoolFactory;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 
 import javax.annotation.PreDestroy;
 import java.security.MessageDigest;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Supplier;
 
 @Slf4j
 @Service("fqEncryptWorker")
 public class FQEncryptServiceWorker extends Worker {
+
+    /** 同一 URL 的并发签名最多重试 borrow 次数（每次等待 borrowTimeoutMs） */
+    private static final int MAX_BORROW_ATTEMPTS = 3;
 
     private UnidbgProperties unidbgProperties;
     private volatile WorkerPool pool;
@@ -27,7 +35,19 @@ public class FQEncryptServiceWorker extends Worker {
     private int poolSize = 4;
     private final Object resetLock = new Object();
 
-    @Autowired
+    /** 预热等待上限：IdleFQ 首次初始化通常 1-3 秒，给足余量但不无限等待 */
+    private static final long WARMUP_BORROW_TIMEOUT_MS = 60_000L;
+
+    @Value("${application.unidbg.signature-borrow-timeout-ms:2000}")
+    private long borrowTimeoutMs = 2000L;
+
+    @Value("${application.unidbg.warmup:true}")
+    private boolean warmupEnabled = true;
+
+    /** 是否已经有过真实签名调用（用于避免启动期重复预热第二个引擎） */
+    private final AtomicBoolean servedRequest = new AtomicBoolean(false);
+
+    @Autowired(required = false)
     private SignatureCacheService signatureCacheService;
 
     @Autowired
@@ -38,11 +58,14 @@ public class FQEncryptServiceWorker extends Worker {
     /** 唯一合法构造入口：由 Spring 注入配置，或由 WorkerPool 工厂调用 */
     @Autowired
     public FQEncryptServiceWorker(UnidbgProperties unidbgProperties,
-                                    @Value("${spring.task.execution.pool.core-size:4}") int poolSize) {
-        super(WorkerPoolFactory.create(FQEncryptServiceWorker::new, Runtime.getRuntime().availableProcessors()));
+                                    @Value("${application.unidbg.worker-pool-size:4}") int poolSize) {
+        // Worker 基类只是持有一个 pool 供 close() 归还自身；外层 Spring Bean 从不 borrow，
+        // 用空池代替 WorkerPoolFactory.create(..., availableProcessors())，避免启动时创建
+        // N 个无用的 worker 对象和一条每 10ms 轮询的监控线程。
+        super(new NoopWorkerPool());
         this.unidbgProperties = unidbgProperties;
         if (this.unidbgProperties.isAsync()) {
-            this.poolSize = Math.max(poolSize, 4);
+            this.poolSize = Math.max(2, poolSize);
             pool = createAsyncPool();
             log.info("FQ签名服务线程池池大小为:{}", this.poolSize);
         } else {
@@ -55,6 +78,24 @@ public class FQEncryptServiceWorker extends Worker {
         super(pool);
     }
 
+    /** 空池：外层 Bean 不使用 pool，仅满足 Worker 基类 close() 的归还语义 */
+    private static final class NoopWorkerPool implements WorkerPool {
+        @Override
+        public <T extends Worker> T borrow(long timeout, TimeUnit unit) {
+            return null;
+        }
+
+        @Override
+        public void release(Worker worker) {
+            // no-op
+        }
+
+        @Override
+        public void close() {
+            // no-op
+        }
+    }
+
     /** 仅供 WorkerPool 工厂创建内部 worker 使用 */
     private FQEncryptServiceWorker(boolean dynarmic, boolean verbose, WorkerPool pool) {
         super(pool);
@@ -65,62 +106,117 @@ public class FQEncryptServiceWorker extends Worker {
         try {
             this.fqEncryptService = new FQEncryptService(unidbgProperties);
         } catch (Exception e) {
-            log.error("FQ签名引擎创建失败，该Worker暂不可用", e);
+            // FQEncryptService 构造已不再初始化引擎，这里兜底防止未来改动引入静默失败
+            log.warn("FQ签名Worker创建失败，该Worker暂不可用: {}", e.getMessage());
             this.fqEncryptService = null;
         }
     }
 
+    /**
+     * 容器就绪后再预热：此时 FQRegisterKeyService 的启动初始化通常已经借用过 worker
+     * （其签名调用会顺带完成第一个引擎的初始化），这里再借同一 worker 即可，
+     * 避免启动期并发创建两个 IdleFQ（每个数百 MB）。
+     */
+    @EventListener(ApplicationReadyEvent.class)
+    public void onApplicationReady() {
+        warmUpAsync();
+    }
+
+    /**
+     * 预热一个 worker：异步模式下 worker 池是懒创建的，首个真实请求要等 IdleFQ 初始化
+     * （1-3 秒）。启动后后台借出再归还一个 worker，把这段延迟挪出用户请求路径。
+     * 只预热 1 个，避免启动期同时创建多个模拟器导致内存峰值。
+     */
+    private void warmUpAsync() {
+        if (!warmupEnabled) {
+            return;
+        }
+        Thread thread = new Thread(() -> {
+            if (servedRequest.get()) {
+                // 启动期 FQRegisterKeyService 的签名调用已完成首个引擎预热，无需再占一份内存
+                log.debug("签名引擎已被启动期请求预热，跳过额外预热");
+                return;
+            }
+            WorkerPool currentPool = this.pool;
+            if (currentPool == null) {
+                return;
+            }
+            Worker worker = null;
+            try {
+                worker = currentPool.borrow(WARMUP_BORROW_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+                if (worker == null) {
+                    log.warn("签名引擎预热超时，首个签名请求需自行等待引擎初始化");
+                } else {
+                    // 仅创建 worker 对象不会初始化 IdleFQ（引擎懒加载），这里显式触发
+                    if (worker instanceof FQEncryptServiceWorker) {
+                        ((FQEncryptServiceWorker) worker).warmUp();
+                    }
+                    log.info("签名引擎预热结束（若失败会在上方记录原因，不影响后续请求）");
+                }
+            } catch (Exception e) {
+                log.warn("签名引擎预热失败（不影响后续请求）: {}", e.getMessage());
+            } finally {
+                if (worker != null) {
+                    try {
+                        currentPool.release(worker);
+                    } catch (Exception e) {
+                        log.debug("预热 worker 归还失败: {}", e.getMessage());
+                    }
+                }
+            }
+        }, "fq-sign-warmup");
+        thread.setDaemon(true);
+        thread.start();
+    }
+
     public CompletableFuture<Map<String, String>> generateSignatureHeaders(String url, String headers) {
         String cacheKey = buildCacheKey(url, headers);
-        Map<String, String> cached = signatureCacheService.getSignature(cacheKey);
-        if (cached != null) {
-            log.debug("签名缓存命中: {}", url);
-            return CompletableFuture.completedFuture(cached);
+        Supplier<Map<String, String>> loader = () -> signInternal(url, headers);
+
+        SignatureCacheService cache = this.signatureCacheService;
+        Map<String, String> result = cache != null
+                ? cache.getOrGenerate(cacheKey, loader)
+                : loader.get();
+
+        if (result.containsKey("error")) {
+            return CompletableFuture.completedFuture(new HashMap<>(result));
         }
+        return CompletableFuture.completedFuture(result);
+    }
 
-        FQEncryptServiceWorker worker;
-        Map<String, String> result;
-
-        if (this.unidbgProperties.isAsync()) {
+    /**
+     * 实际签名执行：worker 池借还 / 同步模式串行。
+     * 注意：本方法可能抛出运行时异常（引擎内部错误），由上层统一处理。
+     */
+    private Map<String, String> signInternal(String url, String headers) {
+        servedRequest.set(true);
+        if (unidbgProperties.isAsync()) {
             WorkerPool currentPool = pool;
             if (currentPool == null) {
                 log.error("FQ签名线程池不可用");
-                Map<String, String> err = new java.util.HashMap<>();
-                err.put("error", "FQ签名线程池不可用");
-                return CompletableFuture.completedFuture(err);
+                return errorResult("FQ签名线程池不可用");
             }
             // 有限次重试，避免线程池耗尽时无限忙等空转 CPU
-            int maxBorrowAttempts = 3;
-            worker = null;
-            result = null;
-            for (int borrowAttempt = 1; borrowAttempt <= maxBorrowAttempts; borrowAttempt++) {
-                worker = currentPool.borrow(2, TimeUnit.SECONDS);
+            for (int borrowAttempt = 1; borrowAttempt <= MAX_BORROW_ATTEMPTS; borrowAttempt++) {
+                FQEncryptServiceWorker worker = currentPool.borrow(borrowTimeoutMs, TimeUnit.MILLISECONDS);
                 if (worker == null) {
                     log.warn("FQ签名线程池 borrow 超时，attempt={}/{}，池可能已满",
-                            borrowAttempt, maxBorrowAttempts);
+                            borrowAttempt, MAX_BORROW_ATTEMPTS);
                     continue;
                 }
                 try {
-                    result = worker.doWork(url, headers);
+                    return worker.doWork(url, headers);
                 } finally {
                     currentPool.release(worker);
                 }
-                break;
             }
-            if (worker == null) {
-                log.error("FQ签名线程池 borrow 连续 {} 次超时，签名失败", maxBorrowAttempts);
-                Map<String, String> err = new java.util.HashMap<>();
-                err.put("error", "FQ签名线程池繁忙，请稍后重试");
-                return CompletableFuture.completedFuture(err);
-            }
-        } else {
-            synchronized (this) {
-                result = this.doWork(url, headers);
-            }
+            log.error("FQ签名线程池 borrow 连续 {} 次超时，签名失败", MAX_BORROW_ATTEMPTS);
+            return errorResult("FQ签名线程池繁忙，请稍后重试");
         }
 
-        signatureCacheService.putSignature(cacheKey, result);
-        return CompletableFuture.completedFuture(result);
+        synchronized (this) {
+            return doWork(url, headers);
+        }
     }
 
     @org.springframework.scheduling.annotation.Async
@@ -129,30 +225,15 @@ public class FQEncryptServiceWorker extends Worker {
     }
 
     public CompletableFuture<Map<String, String>> generateSignatureHeaders(String url, Map<String, String> headerMap) {
-        if (headerMap == null || headerMap.isEmpty()) {
-            return generateSignatureHeaders(url, "");
-        }
-
-        StringBuilder headerBuilder = new StringBuilder();
-        for (Map.Entry<String, String> entry : headerMap.entrySet()) {
-            headerBuilder.append(entry.getKey()).append("\r\n")
-                .append(entry.getValue()).append("\r\n");
-        }
-
-        String headersStr = headerBuilder.toString();
-        if (headersStr.endsWith("\r\n")) {
-            headersStr = headersStr.substring(0, headersStr.length() - 2);
-        }
-
-        return generateSignatureHeaders(url, headersStr);
+        return generateSignatureHeaders(url, CommonUtils.buildHeaderString(headerMap));
     }
 
     private String buildCacheKey(String url, String headers) {
         try {
             // 内部签名缓存键：使用 SHA-256 取代 MD5，避免弱哈希碰撞导致的缓存污染
             MessageDigest md = MessageDigest.getInstance("SHA-256");
-            md.update(url.getBytes("UTF-8"));
-            md.update(headers != null ? headers.getBytes("UTF-8") : new byte[0]);
+            md.update(url.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            md.update(headers != null ? headers.getBytes(java.nio.charset.StandardCharsets.UTF_8) : new byte[0]);
             byte[] digest = md.digest();
             return CommonUtils.bytesToHex(digest);
         } catch (Exception e) {
@@ -160,19 +241,34 @@ public class FQEncryptServiceWorker extends Worker {
         }
     }
 
+    /** 预热：确保该 worker 的 IdleFQ 已初始化（不生成签名，不影响任何签名输出） */
+    public void warmUp() {
+        FQEncryptService service = this.fqEncryptService;
+        if (service != null) {
+            service.warmUp();
+        }
+    }
+
     private Map<String, String> doWork(String url, String headers) {
         if (fqEncryptService == null) {
             log.error("doWork: 签名引擎不可用");
-            Map<String, String> err = new java.util.HashMap<>();
-            err.put("error", "签名引擎不可用");
-            return err;
+            return errorResult("签名引擎不可用");
         }
         return fqEncryptService.generateSignatureHeaders(url, headers);
     }
 
+    private Map<String, String> errorResult(String message) {
+        Map<String, String> err = new HashMap<>();
+        err.put("error", message);
+        return err;
+    }
+
     public void reset() {
         synchronized (resetLock) {
-            signatureCacheService.invalidateAll();
+            SignatureCacheService cache = this.signatureCacheService;
+            if (cache != null) {
+                cache.invalidateAll();
+            }
 
             if (this.unidbgProperties.isAsync()) {
                 WorkerPool previousPool = this.pool;
@@ -187,6 +283,9 @@ public class FQEncryptServiceWorker extends Worker {
                 try {
                     this.pool = createAsyncPool();
                     log.info("FQ签名线程池重置完成，poolSize={}", this.poolSize);
+                    // 新池需要重新预热，清除「已有请求」标记
+                    servedRequest.set(false);
+                    warmUpAsync();
                 } catch (Exception e) {
                     log.error("FQ签名线程池重置失败，线程池不可用", e);
                     this.pool = null;
@@ -232,9 +331,14 @@ public class FQEncryptServiceWorker extends Worker {
     }
 
     public Map<String, Object> getCacheStats() {
-        CacheStats stats = signatureCacheService.getStats();
+        SignatureCacheService cache = this.signatureCacheService;
+        if (cache == null) {
+            return Map.of("cacheSize", 0L, "hits", 0L, "misses", 0L,
+                    "hitRate", 0.0d, "evictionCount", 0L);
+        }
+        CacheStats stats = cache.getStats();
         return Map.of(
-            "cacheSize", signatureCacheService.size(),
+            "cacheSize", cache.size(),
             "hits", stats.hitCount(),
             "misses", stats.missCount(),
             "hitRate", stats.hitRate(),
