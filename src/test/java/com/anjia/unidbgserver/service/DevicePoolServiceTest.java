@@ -78,7 +78,6 @@ class DevicePoolServiceTest {
     @Test
     void nextDeviceFallsBackWhenPoolDisabled() {
         properties.getDevicePool().setEnabled(false);
-
         DeviceInfo device = service.nextDevice();
 
         assertEquals("fallback-device", device.getDeviceId());
@@ -109,5 +108,34 @@ class DevicePoolServiceTest {
         assertEquals(true, removed);
         assertEquals(1, pool().size());
         assertEquals("d2", pool().get(0).getDeviceId());
+    }
+
+    @Test
+    void rebuildPoolSkipsWhileBreakerOpen() {
+        RiskControlBreaker breaker = new RiskControlBreaker();
+        ReflectionTestUtils.setField(service, "riskControlBreaker", breaker);
+        pool().add(DeviceInfo.builder().deviceId("keep").build());
+
+        breaker.onRiskSignal("test");
+        service.rebuildPool();
+
+        // 熔断期内整池重建被跳过：池既不清空也不注册新设备
+        assertEquals(1, pool().size());
+        assertEquals("keep", pool().get(0).getDeviceId());
+    }
+
+    @Test
+    void removeAndReplenishSkipsRegistrationWhileBreakerOpen() {
+        RiskControlBreaker breaker = new RiskControlBreaker();
+        ReflectionTestUtils.setField(service, "riskControlBreaker", breaker);
+        pool().add(DeviceInfo.builder().deviceId("bad").build());
+        pool().add(DeviceInfo.builder().deviceId("ok").build());
+
+        breaker.onRiskSignal("test");
+        service.removeAndReplenish(pool().get(0), "breaker test");
+
+        // 坏设备正常剔除，但熔断期内不注册新设备
+        assertEquals(1, pool().size());
+        assertEquals("ok", pool().get(0).getDeviceId());
     }
 }

@@ -9,6 +9,10 @@ application:
     dynarmic: false
     verbose: false
     async: true
+    # 上游风控熔断：ILLEGAL_ACCESS/整轮空响应后进入冷却，期间快速失败并暂停设备注册（指数退避）
+    risk-control:
+      cooldown-ms: 600000
+      max-cooldown-ms: 3600000
     # 签名 worker（= IdleFQ 模拟器实例）数量：每个实例约数百 MB 内存，
     # 池大小按「并发签名吞吐」而非 CPU 核数决定，4 个足够（单次签名 ~10-50ms）。
     worker-pool-size: 4

@@ -43,6 +43,9 @@ public class FQSearchService {
     @Resource
     private ObjectMapper objectMapper;
 
+    @Resource
+    private RiskControlBreaker riskControlBreaker;
+
     /**
      * 搜索书籍 - 增强版，支持两阶段搜索
      * 第一阶段获取 search_id，延迟后第二阶段执行实际搜索
@@ -215,6 +218,10 @@ public class FQSearchService {
      * 执行实际的搜索请求
      */
     private FQNovelResponse<FQSearchResponse> performSearchInternal(FQSearchRequest searchRequest) {
+        if (riskControlBreaker != null && riskControlBreaker.isOpen()) {
+            return FQNovelResponse.error("搜索请求失败: 上游风控冷却中，剩余 "
+                    + (riskControlBreaker.remainingMs() / 1000) + " 秒（熔断保护，暂不重试设备）");
+        }
         int maxAttempts = Math.max(2, devicePoolService.getTargetPoolSize() + 1);
         for (int attempt = 1; attempt <= maxAttempts; attempt++) {
             DeviceInfo currentDevice = devicePoolService.nextDevice();
@@ -244,6 +251,9 @@ public class FQSearchService {
                 JsonNode jsonResponse = objectMapper.readTree(responseBody);
                 int tabType = searchRequest.getTabType() != null ? searchRequest.getTabType() : 3;
                 FQSearchResponse searchResponse = parseSearchResponse(jsonResponse, tabType);
+                if (riskControlBreaker != null) {
+                    riskControlBreaker.onSuccess();
+                }
                 return FQNovelResponse.success(searchResponse);
             } catch (Exception e) {
                 if (isEmptyResponseError(e)) {
@@ -260,6 +270,11 @@ public class FQSearchService {
             }
         }
 
+        // 整轮设备轮换后仍全为空响应：pool 级故障，上报熔断器打开冷却窗口，
+        // 避免后续每个搜索都再烧一轮设备注册。
+        if (riskControlBreaker != null) {
+            riskControlBreaker.onRiskSignal("search 空响应重试耗尽");
+        }
         return FQNovelResponse.error("搜索请求失败: 设备池重试后仍为空响应");
     }
 
@@ -290,6 +305,10 @@ public class FQSearchService {
      * 避免「池内任务提交任务再 .get()」造成线程池自锁。
      */
     public FQNovelResponse<FQDirectoryResponse> fetchBookDirectory(FQDirectoryRequest directoryRequest) {
+        if (riskControlBreaker != null && riskControlBreaker.isOpen()) {
+            return FQNovelResponse.error("获取书籍目录失败: 上游风控冷却中，剩余 "
+                    + (riskControlBreaker.remainingMs() / 1000) + " 秒（熔断保护，暂不重试设备）");
+        }
         int maxAttempts = Math.max(2, devicePoolService.getTargetPoolSize() + 1);
         for (int attempt = 1; attempt <= maxAttempts; attempt++) {
             DeviceInfo currentDevice = devicePoolService.nextDevice();
@@ -317,6 +336,9 @@ public class FQSearchService {
                 FQDirectoryResponse directoryResponse = objectMapper.treeToValue(dataNode, FQDirectoryResponse.class);
 
                 enhanceChapterList(directoryResponse);
+                if (riskControlBreaker != null) {
+                    riskControlBreaker.onSuccess();
+                }
                 return FQNovelResponse.success(directoryResponse);
             } catch (Exception e) {
                 if (isEmptyResponseError(e)) {
@@ -333,6 +355,10 @@ public class FQSearchService {
             }
         }
 
+        // 整轮设备轮换后仍为空响应：pool 级故障，上报熔断器。
+        if (riskControlBreaker != null) {
+            riskControlBreaker.onRiskSignal("directory 空响应重试耗尽");
+        }
         return FQNovelResponse.error("获取书籍目录失败: 设备池重试后仍为空响应");
     }
 

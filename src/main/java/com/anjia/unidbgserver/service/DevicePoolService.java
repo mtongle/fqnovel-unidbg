@@ -31,6 +31,9 @@ public class DevicePoolService {
     @Resource
     private DeviceRegisterClientService deviceRegisterClientService;
 
+    @Resource
+    private RiskControlBreaker riskControlBreaker;
+
     private final List<DeviceInfo> devicePool = new CopyOnWriteArrayList<>();
     private final AtomicInteger roundRobinIndex = new AtomicInteger(0);
     private final Object poolLock = new Object();
@@ -138,6 +141,11 @@ public class DevicePoolService {
     }
 
     public void rebuildPool() {
+        // 风控熔断期禁止整池重建：全量注册新设备是风控窗口内最危险的操作
+        if (riskControlBreaker != null && riskControlBreaker.isOpen()) {
+            log.warn("[风控熔断] 冷却中（剩余 {}s），跳过设备池重建", riskControlBreaker.remainingMs() / 1000);
+            return;
+        }
         synchronized (poolLock) {
             devicePool.clear();
             roundRobinIndex.set(0);
@@ -230,6 +238,12 @@ public class DevicePoolService {
 
     private void replenishPoolLocked() {
         if (!isEnabled()) {
+            return;
+        }
+
+        // 风控熔断期禁止注册新设备：上游会拒绝一切请求，注册只会烧设备并延长风控窗口
+        if (riskControlBreaker != null && riskControlBreaker.isOpen()) {
+            log.warn("[风控熔断] 冷却中（剩余 {}s），暂停补充设备", riskControlBreaker.remainingMs() / 1000);
             return;
         }
 

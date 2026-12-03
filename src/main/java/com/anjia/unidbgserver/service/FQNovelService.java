@@ -52,6 +52,9 @@ public class FQNovelService {
     @Resource
     private DevicePoolService devicePoolService;
 
+    @Resource
+    private RiskControlBreaker riskControlBreaker;
+
     private static final int ILLEGAL_ACCESS_RECOVERY_THRESHOLD = 2;
 
     private final RestTemplate restTemplate;
@@ -88,6 +91,12 @@ public class FQNovelService {
             boolean download,
             DeviceInfo requestedDevice,
             AtomicReference<DeviceInfo> successfulDeviceRef) {
+            // 风控熔断期直接快速失败：上游在冷却窗口内会拒绝一切签名请求，
+            // 重试/换设备/重建设备池只会加剧风控（不断注册新设备）。
+            if (riskControlBreaker != null && riskControlBreaker.isOpen()) {
+                return FQNovelResponse.error("批量获取章节内容失败: 上游风控冷却中，剩余 "
+                        + (riskControlBreaker.remainingMs() / 1000) + " 秒（熔断保护，暂不重试设备）");
+            }
             int maxAttempts = resolveMaxAttempts(requestedDevice);
             int consecutiveIllegalAccessCount = 0;
             for (int attempt = 1; attempt <= maxAttempts; attempt++) {
@@ -130,6 +139,9 @@ public class FQNovelService {
                         maxAttempts,
                         consecutiveIllegalAccessCount
                     );
+                    if (illegalAccessState == RiskControlBreaker.ABORT_NOW) {
+                        return FQNovelResponse.error("批量获取章节内容失败: 上游风控(ILLEGAL_ACCESS)，已进入熔断冷却，请稍后重试");
+                    }
                     if (illegalAccessState >= 0) {
                         consecutiveIllegalAccessCount = illegalAccessState;
                         continue;
@@ -160,6 +172,9 @@ public class FQNovelService {
 
                     if (successfulDeviceRef != null) {
                         successfulDeviceRef.set(currentDevice);
+                    }
+                    if (riskControlBreaker != null) {
+                        riskControlBreaker.onSuccess();
                     }
                     return FQNovelResponse.success(batchResponse);
                 } catch (Exception e) {
@@ -209,6 +224,11 @@ public class FQNovelService {
                 }
             }
 
+            // 整轮换设备重试后仍全败： pool 级故障（上游风控/接口变更），作为风控信号上报，
+            // 让熔断器打开冷却窗口，避免每个后续请求都再烧一轮设备。
+            if (riskControlBreaker != null) {
+                riskControlBreaker.onRiskSignal("batch 重试耗尽仍失败");
+            }
             return FQNovelResponse.error("批量获取章节内容失败: 设备池重试后仍失败(空响应/ILLEGAL_ACCESS/无效载荷)");
     }
 
@@ -266,46 +286,13 @@ public class FQNovelService {
             return nextCount;
         }
 
-        performIllegalAccessTripleRecovery(currentDevice, requestedDevice, attempt, maxAttempts, nextCount);
-        return 0;
-    }
-
-    private void performIllegalAccessTripleRecovery(
-            DeviceInfo currentDevice,
-            DeviceInfo requestedDevice,
-            int attempt,
-            int maxAttempts,
-            int consecutiveIllegalAccessCount) {
-        String deviceCacheKey = FQRegisterKeyService.buildDeviceCacheKey(currentDevice);
-        log.warn("触发ILLEGAL_ACCESS三联恢复，attempt={}/{}, consecutiveCount={}, threshold={}, deviceId={}, deviceCacheKey={}, fixedDevice={}",
-            attempt,
-            maxAttempts,
-            consecutiveIllegalAccessCount,
-            ILLEGAL_ACCESS_RECOVERY_THRESHOLD,
-            currentDevice != null ? currentDevice.getDeviceId() : null,
-            deviceCacheKey,
-            requestedDevice != null);
-
-        try {
-            registerKeyService.clearCache();
-            log.debug("ILLEGAL_ACCESS三联恢复步骤完成：registerkey缓存已清理");
-        } catch (Exception ex) {
-            log.warn("ILLEGAL_ACCESS三联恢复步骤失败：清理registerkey缓存", ex);
+        // 达到阈值：连续多次 ILLEGAL_ACCESS 说明上游对当前设备/签名集体拒绝，
+        // 属于风控窗口而非单设备故障。立即熔断并快速失败，
+        // 不再重建设备池（那会在风控窗口内注册大量新设备，让封锁持续恶化）。
+        if (riskControlBreaker != null) {
+            riskControlBreaker.onRiskSignal("batch ILLEGAL_ACCESS x" + nextCount);
         }
-
-        try {
-            devicePoolService.rebuildPool();
-            log.debug("ILLEGAL_ACCESS三联恢复步骤完成：设备池已重建");
-        } catch (Exception ex) {
-            log.warn("ILLEGAL_ACCESS三联恢复步骤失败：重建设备池", ex);
-        }
-
-        try {
-            fqEncryptServiceWorker.reset();
-            log.debug("ILLEGAL_ACCESS三联恢复步骤完成：签名引擎已重置");
-        } catch (Exception ex) {
-            log.warn("ILLEGAL_ACCESS三联恢复步骤失败：重置签名引擎", ex);
-        }
+        return RiskControlBreaker.ABORT_NOW;
     }
 
     private boolean isIllegalAccessResponse(String responseBody) {

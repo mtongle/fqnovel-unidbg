@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- 新增上游风控熔断器 `RiskControlBreaker`：连续 ILLEGAL_ACCESS 或整轮设备轮换后仍空响应时进入冷却窗口（默认 10 分钟，指数退避封顶 1 小时），期间请求快速失败并暂停设备注册/整池重建，避免风控窗口内「失败→换设备→注册新设备→再失败」的雪崩循环；窗口过期后首次真实请求作为探测，成功即解除
+
+### Changed
+- `FQNovelService`/`FQSearchService`：ILLEGAL_ACCESS 达到阈值不再执行「清缓存+全池重建+引擎重置」三联恢复（该行为会在风控期注册大量新设备），改为熔断快速失败；成功响应自动解除熔断
+- `DevicePoolService`：熔断期内 `rebuildPool`/补充设备一律跳过
+
 ## [v0.0.7] - 2026-12-03
 
 本版本为全面优化重构：后端并发/缓存/日志、Web 层异常体系、前台与 Admin 面板全部翻新。签名算法与所有既有 HTTP 端点契约（路径/参数/响应字段）保持不变。
