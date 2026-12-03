@@ -10,9 +10,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - 新增上游风控熔断器 `RiskControlBreaker`：连续 ILLEGAL_ACCESS 或整轮设备轮换后仍空响应时进入冷却窗口（默认 10 分钟，指数退避封顶 1 小时），期间请求快速失败并暂停设备注册/整池重建，避免风控窗口内「失败→换设备→注册新设备→再失败」的雪崩循环；窗口过期后首次真实请求作为探测，成功即解除
 
+- 书源新增 MD3 专版 `legado/fqnovel-md3.json`：段落评论数以 HapeLee MD3 版阅读（3.26.20+）的 `dp:` 原生段评气泡渲染（免徽章请求、随主题/气泡包换肤），点击走原生 `showBrowser` 半屏弹窗；`ruleContent.content` 运行时把 PNG 徽章转换为原生气泡并保留原 click（已对真实章节响应验证 66/66 转换）
+
 ### Changed
 - `FQNovelService`/`FQSearchService`：ILLEGAL_ACCESS 达到阈值不再执行「清缓存+全池重建+引擎重置」三联恢复（该行为会在风控期注册大量新设备），改为熔断快速失败；成功响应自动解除熔断
 - `DevicePoolService`：熔断期内 `rebuildPool`/补充设备一律跳过
+
+- 书源 `jsLib` 弹窗链路升级：优先调用双参 `showBrowser(url, html)`（MD3/新版弹窗高度跟随 App「段评弹窗高度」设置），不支持时回退四参自定义配置，最后回退 `startBrowser`
+- 书源分类发现页全部支持翻页：exploreUrl 与 4 个分组共 96 个子分类 URL 追加 `offset={{(page-1)*20}}`
+- 说明：官方 gedoor/legado 已于 2026-05 清空仓库停更；现维护分支为 HapeLee/legado-with-MD3（MD3 重设计）与 LegadoTeam/legado（官方延续，含原生 ruleReview 段评规则——MD3 线尚不支持该字段，故 MD3 专版采用 dp: 气泡方案）
 
 ## [v0.0.7] - 2026-12-03
 
