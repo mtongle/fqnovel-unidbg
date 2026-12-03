@@ -3,103 +3,346 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>fqnovel-unidbg · 系统监控</title>
-<link rel="stylesheet" href="/css/public.css?v=2.0.0">
-<link rel="stylesheet" href="/admin/css/admin.css?v=2.0.0">
+<meta name="theme-color" content="#202027">
+<meta name="robots" content="noindex, nofollow">
+<title>系统监控 · fqnovel-unidbg Admin</title>
+<script>(function(){try{var t=localStorage.getItem('admin-theme')||localStorage.getItem('theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);}catch(e){}})();</script>
+<link rel="stylesheet" href="/admin/css/admin.css?v=3.0.3">
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="i-dashboard" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></symbol>
+    <symbol id="i-device" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2.5"/><line x1="10.5" y1="18.5" x2="13.5" y2="18.5"/></symbol>
+    <symbol id="i-monitor" viewBox="0 0 24 24"><polyline points="3 12 7 12 10 6 14 18 17 12 21 12"/></symbol>
+    <symbol id="i-activity" viewBox="0 0 24 24"><polyline points="3 12 7 12 10 6 14 18 17 12 21 12"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><polyline points="21 3 21 9 15 9"/><path d="M20.5 14a8.5 8.5 0 1 1-2.1-8.6L21 9"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></symbol>
+    <symbol id="i-arrow-left" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="4"/><line x1="12" y1="20" x2="12" y2="22"/><line x1="4.9" y1="4.9" x2="6.3" y2="6.3"/><line x1="17.7" y1="17.7" x2="19.1" y2="19.1"/><line x1="2" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="22" y2="12"/><line x1="4.9" y1="19.1" x2="6.3" y2="17.7"/><line x1="17.7" y1="6.3" x2="19.1" y2="4.9"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+    <symbol id="i-zap" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></symbol>
+    <symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></symbol>
+    <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/></symbol>
+    <symbol id="i-hdd" viewBox="0 0 24 24"><line x1="22" y1="12" x2="2" y2="12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><line x1="6" y1="16" x2="6.01" y2="16"/><line x1="10" y1="16" x2="10.01" y2="16"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11.5 14.5 15.5 10"/></symbol>
+    <symbol id="i-server" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></symbol>
+    <symbol id="i-save" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></symbol>
+  </defs>
+</svg>
+<div class="app">
 
-<button class="mobile-menu-toggle" id="mobile-menu-toggle" aria-label="Toggle menu">☰</button>
-<button class="theme-toggle-admin" id="adminThemeToggle" onclick="toggleAdminTheme()" title="切换主题">✦</button>
-
-<aside class="sidebar">
-  <div class="sidebar-header">
-    <h1>fqnovel-unidbg</h1>
-    <span class="sidebar-subtitle">管理面板</span>
-  </div>
-  <nav class="sidebar-nav">
-    <a href="/admin/dashboard.html" class="nav-item" data-section="dashboard"><span class="nav-icon"><svg class="ic"><use href="/css/icons.svg#icon-dashboard"/></svg></span>概览仪表盘</a>
-    <a href="/admin/config.html" class="nav-item" data-section="config"><span class="nav-icon"><svg class="ic"><use href="/css/icons.svg#icon-settings"/></svg></span>配置编辑器</a>
-    <a href="/admin/devices.html" class="nav-item" data-section="device-pool"><span class="nav-icon"><svg class="ic"><use href="/css/icons.svg#icon-device"/></svg></span>设备池管理</a>
-    <a href="/admin/system.html" class="nav-item" data-section="system"><span class="nav-icon"><svg class="ic"><use href="/css/icons.svg#icon-monitor"/></svg></span>系统监控</a>
-  </nav>
-  <div class="sidebar-footer">
-    <button class="btn btn-sm btn-outline" onclick="lockPanel()" title="锁定面板">✦ 锁定</button>
-    <a href="/dashboard.html" class="btn btn-sm btn-outline">← 返回公开面板</a>
-  </div>
-</aside>
-
-<main class="content">
-  <section class="section active" style="display:block;">
-    <div class="section-header">
-      <div class="section-header-main">
-        <h2>系统监控</h2>
-        <p class="section-header-desc">JVM、HTTP、Redis、线程与磁盘详情</p>
-      </div>
-      <div class="section-header-actions">
-        <button class="btn btn-sm" id="btn-refresh-system"><svg class="ic"><use href="/css/icons.svg#icon-refresh"/></svg> 刷新</button>
+  <aside class="sidebar" id="admin-sidebar">
+    <div class="brand">
+      <div class="brand-seal">墨</div>
+      <div class="brand-text">
+        <span class="brand-name">fqnovel-unidbg</span>
+        <span class="brand-sub">Admin Console</span>
       </div>
     </div>
-    <div class="system-grid">
-      <div class="card"><div class="card-header">JVM 详情</div><div class="card-body" id="jvm-detail"></div></div>
-      <div class="card"><div class="card-header">HTTP 客户端</div><div class="card-body" id="http-detail"></div></div>
-      <div class="card"><div class="card-header">Redis 详情</div><div class="card-body" id="redis-detail"></div></div>
-      <div class="card"><div class="card-header">线程详情</div><div class="card-body" id="thread-detail"></div></div>
-      <div class="card"><div class="card-header">磁盘详情</div><div class="card-body" id="disk-detail"></div></div>
-      <div class="card"><div class="card-header">缓存详情</div><div class="card-body" id="cache-detail"></div></div>
+    <nav class="sidebar-nav" aria-label="管理导航">
+      <div class="nav-label">工作台</div>
+      <a href="/admin/dashboard.html" class="nav-item" data-section="dashboard">
+        <svg class="ic" aria-hidden="true"><use href="#i-dashboard"></use></svg>概览仪表盘
+      </a>
+      <div class="nav-label">运维</div>
+      <a href="/admin/config.html" class="nav-item" data-section="config">
+        <svg class="ic" aria-hidden="true"><use href="#i-sliders"></use></svg>配置编辑器
+      </a>
+      <a href="/admin/devices.html" class="nav-item" data-section="device-pool">
+        <svg class="ic" aria-hidden="true"><use href="#i-device"></use></svg>设备池管理
+      </a>
+      <a href="/admin/system.html" class="nav-item" data-section="system">
+        <svg class="ic" aria-hidden="true"><use href="#i-monitor"></use></svg>系统监控
+      </a>
+    </nav>
+    <div class="sidebar-footer">
+      <div class="sidebar-user">
+        <span class="dot green"></span>
+        <span>已认证 · 令牌 24h 有效</span>
+      </div>
+      <div class="sidebar-actions">
+        <button class="btn btn-sm" type="button" data-action="lock" title="锁定面板">
+          <svg class="ic ic-sm" aria-hidden="true"><use href="#i-lock"></use></svg>锁定
+        </button>
+        <a class="btn btn-sm" href="/dashboard.html">
+          <svg class="ic ic-sm" aria-hidden="true"><use href="#i-arrow-left"></use></svg>公开面板
+        </a>
+      </div>
     </div>
-  </section>
-</main>
+  </aside>
 
-<div class="toast-container" id="toast-container"></div>
-<div class="loading-overlay hidden" id="loading-overlay">
-  <div class="loading-spinner"></div>
+  <div class="main">
+    <header class="topbar">
+      <button class="btn btn-icon btn-ghost mobile-menu-toggle" id="mobile-menu-toggle" type="button" aria-label="打开菜单" aria-expanded="false" aria-controls="admin-sidebar">
+        <svg class="ic" aria-hidden="true"><use href="#i-menu"></use></svg>
+      </button>
+      <div class="page-head">
+        <div class="page-title"><svg class="ic" aria-hidden="true"><use href="#i-monitor"></use></svg>系统监控</div>
+        <div class="page-desc">JVM、HTTP 客户端、Redis、线程、磁盘与缓存明细</div>
+      </div>
+      <div class="topbar-actions">
+        <span class="topbar-clock" data-clock>--:--:--</span>
+        <button class="btn btn-sm" type="button" id="btn-refresh-system" aria-label="刷新系统监控">
+          <svg class="ic ic-sm" aria-hidden="true"><use href="#i-refresh"></use></svg><span class="btn-label">刷新</span>
+        </button>
+        <button class="btn btn-icon btn-ghost" type="button" data-theme-toggle aria-label="切换主题">
+          <svg class="ic theme-ic-moon" aria-hidden="true"><use href="#i-moon"></use></svg>
+          <svg class="ic theme-ic-sun" aria-hidden="true"><use href="#i-sun"></use></svg>
+        </button>
+        <button class="btn btn-icon btn-ghost" type="button" data-action="lock" title="锁定面板" aria-label="锁定面板">
+          <svg class="ic" aria-hidden="true"><use href="#i-lock"></use></svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="page">
+      <section class="dash-hero">
+        <div>
+          <h1>运行环境</h1>
+          <p>用于排查性能与依赖状态；所有数值均来自当前进程的实时采样。</p>
+        </div>
+        <div class="dash-hero-meta">
+          <span class="mono" id="system-updated">尚未加载</span>
+        </div>
+      </section>
+
+      <div class="dash-stale" id="system-stale" role="status">
+        <svg class="ic ic-sm" aria-hidden="true"><use href="#i-alert"></use></svg>
+        <span id="system-stale-text">无法获取监控数据</span>
+      </div>
+
+      <section class="system-strip" aria-label="关键状态">
+        <div class="system-pill">
+          <span class="pill-icon"><svg class="ic" aria-hidden="true"><use href="#i-cpu"></use></svg></span>
+          <div><div class="pill-label">JVM 内存</div><div class="pill-value" id="pill-jvm">--</div></div>
+        </div>
+        <div class="system-pill">
+          <span class="pill-icon"><svg class="ic" aria-hidden="true"><use href="#i-activity"></use></svg></span>
+          <div><div class="pill-label">活跃线程</div><div class="pill-value" id="pill-thread">--</div></div>
+        </div>
+        <div class="system-pill">
+          <span class="pill-icon"><svg class="ic" aria-hidden="true"><use href="#i-database"></use></svg></span>
+          <div><div class="pill-label">Redis</div><div class="pill-value" id="pill-redis">--</div></div>
+        </div>
+        <div class="system-pill">
+          <span class="pill-icon"><svg class="ic" aria-hidden="true"><use href="#i-hdd"></use></svg></span>
+          <div><div class="pill-label">磁盘使用</div><div class="pill-value" id="pill-disk">--</div></div>
+        </div>
+      </section>
+
+      <section class="system-grid" aria-label="系统详情">
+        <article class="card system-card">
+          <div class="card-header">
+            <svg class="ic" aria-hidden="true"><use href="#i-cpu"></use></svg>JVM 详情
+            <span class="card-desc">内存、CPU 与运行时长</span>
+          </div>
+          <div class="card-body" id="jvm-detail">
+            <div class="skeleton skeleton-line"></div><div class="skeleton skeleton-line"></div><div class="skeleton skeleton-line"></div>
+          </div>
+        </article>
+
+        <article class="card system-card">
+          <div class="card-header">
+            <svg class="ic" aria-hidden="true"><use href="#i-server"></use></svg>HTTP 客户端
+            <span class="card-desc">连接池参数</span>
+          </div>
+          <div class="card-body" id="http-detail">
+            <div class="skeleton skeleton-line"></div><div class="skeleton skeleton-line"></div><div class="skeleton skeleton-line"></div>
+          </div>
+        </article>
+
+        <article class="card system-card">
+          <div class="card-header">
+            <svg class="ic" aria-hidden="true"><use href="#i-database"></use></svg>Redis 详情
+          </div>
+          <div class="card-body" id="redis-detail">
+            <div class="skeleton skeleton-line"></div><div class="skeleton skeleton-line"></div>
+          </div>
+        </article>
+
+        <article class="card system-card">
+          <div class="card-header">
+            <svg class="ic" aria-hidden="true"><use href="#i-activity"></use></svg>线程详情
+          </div>
+          <div class="card-body" id="thread-detail">
+            <div class="skeleton skeleton-line"></div><div class="skeleton skeleton-line"></div>
+          </div>
+        </article>
+
+        <article class="card system-card">
+          <div class="card-header">
+            <svg class="ic" aria-hidden="true"><use href="#i-hdd"></use></svg>磁盘详情
+          </div>
+          <div class="card-body" id="disk-detail">
+            <div class="skeleton skeleton-line"></div><div class="skeleton skeleton-line"></div><div class="skeleton skeleton-line"></div>
+          </div>
+        </article>
+
+        <article class="card system-card">
+          <div class="card-header">
+            <svg class="ic" aria-hidden="true"><use href="#i-zap"></use></svg>签名缓存
+            <span class="card-desc">进程内 Caffeine 统计</span>
+          </div>
+          <div class="card-body" id="cache-detail">
+            <div class="skeleton skeleton-line"></div><div class="skeleton skeleton-line"></div>
+          </div>
+        </article>
+      </section>
+    </div>
+  </div>
 </div>
 
-<script src="/js/public.js?v=2.0.0"></script>
-<script src="/admin/js/admin-common.js?v=2.0.0"></script>
-<script>
-(function(){
-  async function refresh() {
-    var data = await safeFetch(function(){ return apiGet('/monitor'); }, '加载系统监控失败');
-    if (!data) return;
+<div class="toast-container" id="toast-container" role="status" aria-live="polite"></div>
+<div class="loading-overlay hidden" id="loading-overlay"><div class="loading-spinner" role="status" aria-label="加载中"></div></div>
 
+<script src="/admin/js/admin-common.js?v=3.0.3"></script>
+<script>
+(function () {
+  'use strict';
+
+  function setText(id, value) {
+    var el = document.getElementById(id);
+    if (el) el.textContent = value;
+  }
+
+  function percentOf(value) {
+    var n = Number(value);
+    return isNaN(n) ? 0 : Math.max(0, Math.min(100, n));
+  }
+
+  function render(data) {
     var jvm = data.jvm || {};
-    $('jvm-detail').innerHTML = renderDetailRows([
-      ['已用内存', formatBytes(jvm.usedMemory||0)], ['最大内存', formatBytes(jvm.maxMemory||0)],
-      ['使用率', formatPercent(jvm.memoryUsagePercent)], ['CPU 核心', jvm.availableProcessors!=null ? jvm.availableProcessors : '--'],
-      ['系统负载', jvm.systemLoadAverage!=null ? jvm.systemLoadAverage : 'N/A'], ['运行时间', formatUptime(jvm.uptime)]
+    document.getElementById('jvm-detail').innerHTML = renderDetailRows([
+      ['已用内存', formatBytes(jvm.usedMemory || 0)],
+      ['最大内存', formatBytes(jvm.maxMemory || 0)],
+      ['使用率', formatPercent(jvm.maxMemory > 0 ? (jvm.usedMemory / jvm.maxMemory) * 100 : jvm.memoryUsagePercent)],
+      ['CPU 核心', jvm.availableProcessors != null ? jvm.availableProcessors : '--'],
+      ['系统负载', jvm.systemLoadAverage != null ? jvm.systemLoadAverage : 'N/A'],
+      ['运行时间', formatUptime(jvm.uptime)]
     ]);
+
     var http = data.httpClient || {};
-    $('http-detail').innerHTML = renderDetailRows([
-      ['连接超时', http.connectTimeoutMs!=null ? http.connectTimeoutMs+'ms' : '--'],
-      ['读取超时', http.readTimeoutMs!=null ? http.readTimeoutMs+'ms' : '--'],
-      ['最大连接数', http.maxConnections!=null ? http.maxConnections : '--'],
-      ['每路由连接', http.maxConnectionsPerRoute!=null ? http.maxConnectionsPerRoute : '--']
+    document.getElementById('http-detail').innerHTML = renderDetailRows([
+      ['连接超时', http.connectTimeoutMs != null ? http.connectTimeoutMs + ' ms' : '--'],
+      ['读取超时', http.readTimeoutMs != null ? http.readTimeoutMs + ' ms' : '--'],
+      ['最大连接数', http.maxConnections != null ? http.maxConnections : '--'],
+      ['每路由连接', http.maxConnectionsPerRoute != null ? http.maxConnectionsPerRoute : '--']
     ]);
+
     var redis = data.redis || {};
     if (redis.connected) {
-      $('redis-detail').innerHTML = renderDetailRows([['状态', '<span class="badge badge-green">已连接</span>'], ['Ping', redis.ping||'--']]);
+      document.getElementById('redis-detail').innerHTML = renderDetailRows([
+        ['状态', '<span class="badge badge-green">已连接</span>', { raw: true }],
+        ['PING', redis.ping || '--']
+      ]);
     } else {
-      $('redis-detail').innerHTML = '<div class="detail-empty">' + escapeHtml(redis.error||redis.message||'Redis 未配置') + '</div>';
+      var redisError = redis.error || redis.message || 'Redis 未配置';
+      document.getElementById('redis-detail').innerHTML =
+        '<div class="detail-empty">Redis 未连接</div>' +
+        '<details class="error-details"><summary>查看错误详情</summary><pre>' + escapeHtml(redisError) + '</pre></details>';
     }
-    var th = data.threads || {};
-    $('thread-detail').innerHTML = renderDetailRows([['活跃线程', th.activeCount!=null ? th.activeCount : '--'], ['总线程数', th.totalCount!=null ? th.totalCount : '--']]);
+
+    var threads = data.threads || {};
+    document.getElementById('thread-detail').innerHTML = renderDetailRows([
+      ['活跃线程', threads.activeCount != null ? threads.activeCount : '--'],
+      ['线程总数', threads.totalCount != null ? threads.totalCount : '--']
+    ]);
+
     var disk = data.disk || {};
-    $('disk-detail').innerHTML = renderDetailRows([
-      ['总空间', formatBytes((disk.totalSpaceMB||0)*1024*1024)], ['可用空间', formatBytes((disk.freeSpaceMB||0)*1024*1024)],
+    var diskPct = percentOf(disk.usedPercent);
+    var diskHtml = renderDetailRows([
+      ['总空间', formatBytes((disk.totalSpaceMB || 0) * 1024 * 1024)],
+      ['可用空间', formatBytes((disk.freeSpaceMB || 0) * 1024 * 1024)],
       ['使用率', formatPercent(disk.usedPercent)]
     ]);
+    diskHtml += '<div class="progress-bar" style="margin-top:12px"><div class="progress-fill' +
+      (diskPct > 85 ? ' danger' : diskPct > 65 ? ' warning' : '') + '" style="width:' + diskPct + '%"></div></div>';
+    document.getElementById('disk-detail').innerHTML = diskHtml;
+
     var cache = data.signatureCache || {};
-    var hr = cache.hitRate!=null ? (cache.hitRate*100).toFixed(1)+'%' : '--';
-    $('cache-detail').innerHTML = renderDetailRows([
-      ['命中率', hr], ['缓存数量', cache.cacheSize!=null ? cache.cacheSize : (cache.size!=null ? cache.size : '--')],
-      ['命中', cache.hits!=null ? cache.hits : '--'], ['未命中', cache.misses!=null ? cache.misses : '--']
+    var hitRate = cache.hitRate != null ? Number(cache.hitRate) : null;
+    var hits = cache.hits != null ? Number(cache.hits) : 0;
+    var misses = cache.misses != null ? Number(cache.misses) : 0;
+    var total = hits + misses;
+    var cacheHtml = renderDetailRows([
+      ['命中率', hitRate != null ? (hitRate * 100).toFixed(1) + '%' : '--'],
+      ['缓存数量', cache.cacheSize != null ? cache.cacheSize : (cache.size != null ? cache.size : '--')],
+      ['命中', cache.hits != null ? cache.hits : '--'],
+      ['未命中', cache.misses != null ? cache.misses : '--']
     ]);
+    cacheHtml += '<div class="progress-bar" style="margin-top:12px"><div class="progress-fill" style="width:' +
+      (total > 0 ? (hits / total) * 100 : 0) + '%"></div></div>';
+    document.getElementById('cache-detail').innerHTML = cacheHtml;
+
+    /* 顶部摘要 */
+    var memPct = jvm.maxMemory > 0 ? (jvm.usedMemory / jvm.maxMemory) * 100 : (jvm.memoryUsagePercent || 0);
+    var jvmPill = document.getElementById('pill-jvm');
+    setText('pill-jvm', formatPercent(memPct));
+    if (jvmPill) jvmPill.classList.toggle('is-warn', memPct > 65 && memPct <= 85);
+    if (jvmPill) jvmPill.classList.toggle('is-bad', memPct > 85);
+    setText('pill-thread', threads.activeCount != null ? formatNumber(threads.activeCount) : '--');
+    setText('pill-redis', redis.connected ? '已连接' : (redis.error ? '连接失败' : '未配置'));
+    var redisPill = document.getElementById('pill-redis');
+    if (redisPill) redisPill.classList.toggle('is-bad', !redis.connected);
+    setText('pill-disk', formatPercent(disk.usedPercent));
+    var diskPill = document.getElementById('pill-disk');
+    if (diskPill) diskPill.classList.toggle('is-warn', diskPct > 65 && diskPct <= 85);
+    if (diskPill) diskPill.classList.toggle('is-bad', diskPct > 85);
+    setText('system-updated', '更新于 ' + formatClock());
   }
-  document.addEventListener('DOMContentLoaded', function() {
-    refresh();
-    $('btn-refresh-system').addEventListener('click', refresh);
+
+  var loaded = false;
+
+  function showLoadFailure(message) {
+    ['jvm-detail', 'http-detail', 'redis-detail', 'thread-detail', 'disk-detail', 'cache-detail'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.innerHTML = '<div class="detail-empty">加载失败</div>';
+    });
+    setText('system-updated', '加载失败');
+    setText('pill-jvm', '--');
+    setText('pill-thread', '--');
+    setText('pill-redis', '--');
+    setText('pill-disk', '--');
+  }
+
+  function load() {
+    var btn = document.getElementById('btn-refresh-system');
+    setBusy(btn, true, '刷新中');
+    var stale = document.getElementById('system-stale');
+    return Admin.api.get('/monitor', { timeout: 15000 }).then(function (data) {
+      render(data || {});
+      loaded = true;
+      if (stale) stale.classList.remove('visible');
+    }).catch(function (err) {
+      if (err && err.status === 401) return;
+      var message = err && err.message ? err.message : '请检查服务状态';
+      if (stale) {
+        stale.classList.add('visible');
+        var text = document.getElementById('system-stale-text');
+        if (text) text.textContent = '无法获取监控数据：' + message;
+      }
+      if (!loaded) showLoadFailure(message);
+      Admin.toast.error(err && err.message ? err.message : '加载系统监控失败');
+    }).then(function () {
+      setBusy(btn, false);
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    load();
+    var btn = document.getElementById('btn-refresh-system');
+    if (btn) btn.addEventListener('click', load);
   });
 })();
 </script>

@@ -3,223 +3,213 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>fqnovel-unidbg · 登录</title>
-<link rel="stylesheet" href="/css/public.css?v=2.0.0">
-<link rel="stylesheet" href="/admin/css/admin.css?v=2.0.0">
-<style>
-  .login-body {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 100vh;
-    background: var(--bg-canvas);
-    padding: 20px;
-  }
-  .login-card {
-    background: var(--bg-surface);
-    border: 1px solid var(--border-color);
-    border-radius: var(--radius-lg);
-    padding: 44px 38px 36px;
-    width: 100%;
-    max-width: 400px;
-    box-shadow: var(--shadow-elevated);
-    animation: fadeIn 0.4s ease;
-    position: relative;
-  }
-  .login-card::before {
-    content: "✦";
-    position: absolute;
-    top: 16px;
-    right: 20px;
-    font-size: 12px;
-    color: var(--accent-gold-dim);
-  }
-  .login-card .logo {
-    text-align: center;
-    margin-bottom: 6px;
-    font-size: 2.2rem;
-    line-height: 1;
-  }
-  .login-card h1 {
-    text-align: center;
-    font-family: var(--font-display);
-    font-size: 1.25rem;
-    font-weight: 700;
-    color: var(--accent-gold);
-    margin-bottom: 2px;
-    letter-spacing: 0.5px;
-  }
-  .login-card .subtitle {
-    text-align: center;
-    font-size: 0.7rem;
-    color: var(--text-muted);
-    margin-bottom: 30px;
-    text-transform: uppercase;
-    letter-spacing: 3px;
-  }
-  .login-card .version {
-    text-align: center;
-    font-size: 0.72rem;
-    color: var(--text-muted);
-    margin-bottom: 28px;
-    font-family: var(--font-mono);
-  }
-  .login-form .field {
-    margin-bottom: 18px;
-  }
-  .login-form label {
-    display: block;
-    font-size: 0.78rem;
-    color: var(--text-secondary);
-    margin-bottom: 6px;
-    font-weight: 500;
-    letter-spacing: 0.5px;
-  }
-  .login-form input[type="password"] {
-    width: 100%;
-    padding: 11px 14px;
-    background: var(--bg-input);
-    border: 1px solid var(--border-color);
-    border-radius: var(--radius-sm);
-    color: var(--text-primary);
-    font-family: var(--font-mono);
-    font-size: 0.9rem;
-    outline: none;
-    transition: border-color var(--transition);
-  }
-  .login-form input[type="password"]:focus {
-    border-color: var(--accent-gold);
-    box-shadow: 0 0 0 2px var(--accent-gold-bg);
-  }
-  .login-form input[type="password"]::placeholder {
-    color: var(--text-muted);
-  }
-  .login-form .btn-login {
-    width: 100%;
-    padding: 12px;
-    background: var(--accent-gold);
-    border: none;
-    border-radius: var(--radius-sm);
-    color: #141322;
-    font-family: var(--font-body);
-    font-size: 0.95rem;
-    font-weight: 600;
-    cursor: pointer;
-    transition: background var(--transition);
-    margin-top: 8px;
-    letter-spacing: 2px;
-  }
-  .login-form .btn-login:hover { background: #DDC060; }
-  .login-form .btn-login:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-  .login-error {
-    display: none;
-    padding: 10px 14px;
-    background: var(--accent-red-bg);
-    border: 1px solid rgba(212, 90, 90, 0.3);
-    border-radius: var(--radius-sm);
-    color: var(--accent-red);
-    font-size: 0.85rem;
-    margin-bottom: 18px;
-    text-align: center;
-  }
-  .login-error.visible { display: block; }
-  .login-footer {
-    text-align: center;
-    margin-top: 22px;
-    font-size: 0.72rem;
-    color: var(--text-muted);
-    font-family: var(--font-mono);
-  }
-</style>
+<meta name="theme-color" content="#202027">
+<meta name="robots" content="noindex, nofollow">
+<title>管理登录 · fqnovel-unidbg</title>
+<script>(function(){try{var t=localStorage.getItem('admin-theme')||localStorage.getItem('theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);}catch(e){}})();</script>
+<link rel="stylesheet" href="/admin/css/admin.css?v=3.0.3">
 </head>
 <body class="login-body">
 
-<button class="theme-toggle-admin" onclick="toggleAdminTheme()" title="切换主题" style="position:fixed;top:12px;right:12px;z-index:101;">✦</button>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="4"/><line x1="12" y1="20" x2="12" y2="22"/><line x1="4.9" y1="4.9" x2="6.3" y2="6.3"/><line x1="17.7" y1="17.7" x2="19.1" y2="19.1"/><line x1="2" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="22" y2="12"/><line x1="4.9" y1="19.1" x2="6.3" y2="17.7"/><line x1="17.7" y1="6.3" x2="19.1" y2="4.9"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></symbol>
+    <symbol id="i-arrow-left" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11.5 14.5 15.5 10"/></symbol>
+    <symbol id="i-activity" viewBox="0 0 24 24"><polyline points="3 12 7 12 10 6 14 18 17 12 21 12"/></symbol>
+  </defs>
+</svg>
 
-  <div class="login-card">
-    <div class="logo">✦</div>
-    <h1>fqnovel-unidbg</h1>
-    <div class="subtitle">管理面板</div>
+<button class="btn btn-icon btn-ghost theme-toggle" type="button" data-theme-toggle aria-label="切换主题" style="position:fixed;top:14px;right:14px;z-index:120;background:var(--bg-surface);border:1px solid var(--border);">
+  <svg class="ic theme-ic-moon"><use href="#i-moon"></use></svg>
+  <svg class="ic theme-ic-sun"><use href="#i-sun"></use></svg>
+</button>
 
-    <div class="login-error" id="login-error">密码错误，请重试</div>
-
-    <form class="login-form" id="login-form" autocomplete="off">
-      <div class="field">
-        <label for="password">管理员密码</label>
-        <input type="password" id="password" placeholder="············" autofocus>
-      </div>
-      <button type="submit" class="btn-login" id="btn-login">✦ 登 录 ✦</button>
-    </form>
-
-    <div class="login-footer">
-      <span id="server-info">正在连接...</span>
-      <a href="/dashboard.html" style="display:block;margin-top:10px;color:var(--accent-gold);text-decoration:none;font-size:0.82rem;">← 返回公开仪表盘</a>
+<section class="login-brand" aria-hidden="true">
+  <div class="login-brand-top">
+    <div class="brand-seal">墨</div>
+    <div>
+      <div class="login-brand-title">fqnovel-unidbg</div>
+      <div class="login-brand-sub">Admin Console</div>
     </div>
   </div>
 
-  <script src="/js/public.js?v=2.0.0"></script>
-  <script src="/admin/js/admin-common.js?v=2.0.0"></script>
-  <script>
-    (function() {
-      var form = document.getElementById('login-form');
-      var passInput = document.getElementById('password');
-      var errorEl = document.getElementById('login-error');
-      var btnLogin = document.getElementById('btn-login');
-      var serverInfo = document.getElementById('server-info');
+  <div class="login-hero">
+    <h1>书卷之外，<br>另有一方<em>墨阁</em>。</h1>
+    <p>配置、设备池与运行监控集中于此。所有操作仅作用于当前实例，签名链路与公开接口保持原样。</p>
+    <ul class="login-features">
+      <li><svg class="ic"><use href="#i-check"></use></svg>可视化配置编辑 · 未知键与注释逐字保留</li>
+      <li><svg class="ic"><use href="#i-check"></use></svg>设备池轮询状态与健康度一览</li>
+      <li><svg class="ic"><use href="#i-check"></use></svg>JVM / Redis / 磁盘 / 签名缓存实时监控</li>
+    </ul>
+  </div>
 
-      // If already authenticated, go straight to dashboard
-      if (sessionStorage.getItem('admin_auth') === '1') {
-        location.href = '/admin/dashboard.html';
-        return;
+  <div class="login-brand-foot">
+    <svg class="ic ic-sm"><use href="#i-shield"></use></svg>
+    <span>令牌鉴权 · 24 小时有效 · 凭据不入库</span>
+  </div>
+</section>
+
+<main class="login-panel">
+  <div class="login-card">
+    <div class="login-card-head">
+      <h2>管理登录</h2>
+      <p>输入管理密码以进入控制台</p>
+    </div>
+
+    <div class="login-error" id="login-error" role="alert" aria-live="assertive">
+      <svg class="ic ic-sm" aria-hidden="true"><use href="#i-alert"></use></svg>
+      <span id="login-error-text">密码不正确，请重试</span>
+    </div>
+
+    <form class="login-form" id="login-form" method="post" autocomplete="on" novalidate>
+      <div class="field">
+        <label class="field-label" for="password">
+          <span>管理员密码</span>
+          <span class="muted" style="font-family:var(--font-mono);font-size:0.66rem;">ADMIN</span>
+        </label>
+        <input class="input" type="password" id="password" name="password"
+               placeholder="请输入密码" autocomplete="current-password"
+               autocapitalize="off" spellcheck="false" maxlength="256" required>
+      </div>
+      <button type="submit" class="btn btn-primary btn-block btn-login" id="btn-login">
+        <svg class="ic ic-sm" aria-hidden="true"><use href="#i-lock"></use></svg>
+        <span id="btn-login-text">进入控制台</span>
+      </button>
+    </form>
+
+    <div class="login-meta">
+      <span class="status"><span class="dot" id="server-dot"></span><span id="server-info">正在检测服务…</span></span>
+      <a class="login-back" href="/dashboard.html">
+        <svg class="ic ic-sm"><use href="#i-arrow-left"></use></svg>公开面板
+      </a>
+    </div>
+    <p class="login-footnote">连续失败不会锁定账户 · 密码经 HTTPS 明文提交时请确保链路可信</p>
+  </div>
+</main>
+
+<script src="/admin/js/admin-common.js?v=3.0.3"></script>
+<script>
+(function () {
+  'use strict';
+
+  var form = document.getElementById('login-form');
+  var passInput = document.getElementById('password');
+  var errorBox = document.getElementById('login-error');
+  var errorText = document.getElementById('login-error-text');
+  var btn = document.getElementById('btn-login');
+  var btnText = document.getElementById('btn-login-text');
+  var serverInfo = document.getElementById('server-info');
+  var serverDot = document.getElementById('server-dot');
+  var nextUrl = '/admin/dashboard.html';
+
+  /* 仅允许站内 admin 页面，避免开放重定向 */
+  (function resolveNext() {
+    var raw = new URLSearchParams(location.search).get('next');
+    if (raw && /^\/admin\/[A-Za-z0-9._-]+\.html(\?[^#]*)?$/.test(raw)) nextUrl = raw;
+  })();
+
+  /* 已有会话则直接进入（与旧版行为一致） */
+  if (sessionStorage.getItem('admin_auth') === '1') {
+    location.replace(nextUrl);
+    return;
+  }
+
+  /* 服务健康检查：只关心可达性，不暴露版本/配置 */
+  Admin.api.get('/health', { auth: false, timeout: 8000 })
+    .then(function () {
+      serverInfo.textContent = '服务在线 · ' + Admin.utils.formatClock();
+      serverDot.className = 'dot green';
+    })
+    .catch(function () {
+      serverInfo.textContent = '服务暂不可达';
+      serverDot.className = 'dot red';
+    });
+
+  function showError(message) {
+    errorText.textContent = message;
+    errorBox.classList.remove('visible');
+    /* 重新触发抖动动画 */
+    void errorBox.offsetWidth;
+    errorBox.classList.add('visible');
+    errorBox.setAttribute('role', 'alert');
+  }
+
+  function clearError() {
+    errorBox.classList.remove('visible');
+  }
+
+  function setLoading(loading) {
+    btn.disabled = loading;
+    passInput.disabled = loading;
+    btn.classList.toggle('is-busy', loading);
+    btn.setAttribute('aria-busy', loading ? 'true' : 'false');
+    if (loading) {
+      btn.innerHTML = '<span class="spinner" aria-hidden="true"></span><span>验证中…</span>';
+    } else {
+      btn.innerHTML = '<svg class="ic ic-sm" aria-hidden="true"><use href="#i-lock"></use></svg><span id="btn-login-text">进入控制台</span>';
+    }
+  }
+
+  passInput.addEventListener('input', function () {
+    if (errorBox.classList.contains('visible')) clearError();
+  });
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var pwd = passInput.value.trim();
+    if (!pwd) {
+      showError('请输入管理员密码');
+      passInput.focus();
+      return;
+    }
+    if (btn.disabled) return;
+
+    clearError();
+    setLoading(true);
+
+    Admin.api.post('/auth', null, {
+      auth: false,
+      timeout: 15000,
+      method: 'POST',
+      body: { password: pwd },
+      headers: { 'Content-Type': 'application/json' }
+    }).then(function (data) {
+      if (!data || data.success !== true || !data.token) {
+        /* 服务端返回 200 但未携带令牌：按失败处理，不展示原始报文 */
+        throw new Admin.ApiError('密码不正确，请重试', 401);
       }
-
-      // Check server health
-      fetch('/api/admin/health')
-        .then(function(r) { return r.json(); })
-        .then(function(d) { serverInfo.textContent = '✦ 服务运行中 · ' + new Date().toLocaleTimeString(); })
-        .catch(function() { serverInfo.textContent = '✕ 无法连接服务'; });
-
-      form.addEventListener('submit', function(e) {
-        e.preventDefault();
-        var pwd = passInput.value.trim();
-        if (!pwd) return;
-
-        btnLogin.disabled = true;
-        btnLogin.textContent = '✦ 验证中... ✦';
-        errorEl.classList.remove('visible');
-
-        fetch('/api/admin/auth', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ password: pwd })
-        })
-        .then(function(r) { return r.json(); })
-        .then(function(data) {
-          if (data.success) {
-            sessionStorage.setItem('admin_auth', '1');
-            sessionStorage.setItem('admin_auth_time', Date.now());
-            sessionStorage.setItem('admin_token', data.token);
-            location.href = '/admin/dashboard.html';
-          } else {
-            errorEl.textContent = data.message || '✕ 密码错误';
-            errorEl.classList.add('visible');
-            passInput.value = '';
-            passInput.focus();
-          }
-        })
-        .catch(function(err) {
-          errorEl.textContent = '✕ 验证请求失败: ' + err.message;
-          errorEl.classList.add('visible');
-        })
-        .finally(function() {
-          btnLogin.disabled = false;
-          btnLogin.textContent = '✦ 登 录 ✦';
-        });
-      });
-    })();
-  </script>
+      sessionStorage.setItem('admin_auth', '1');
+      sessionStorage.setItem('admin_auth_time', String(Date.now()));
+      sessionStorage.setItem('admin_token', data.token);
+      location.replace(nextUrl);
+    }).catch(function (err) {
+      setLoading(false);
+      passInput.value = '';
+      passInput.focus();
+      var status = err && err.status;
+      if (status === 401) {
+        showError('密码不正确，请重试');
+      } else if (status === 503) {
+        showError('管理后台尚未配置密码，请联系管理员');
+      } else if (status === 400) {
+        showError('请输入管理员密码');
+      } else if (status === 429) {
+        showError('尝试过于频繁，请稍后再试');
+      } else if (status === 0) {
+        showError('无法连接管理服务，请确认服务已启动');
+      } else {
+        showError('登录失败，请稍后重试');
+      }
+      /* 细节只进控制台，不进入界面，避免信息泄露 */
+      if (window.console && console.warn) console.warn('[admin] 登录失败', status || '-', err && err.message);
+    });
+  });
+})();
+</script>
 </body>
 </html>
