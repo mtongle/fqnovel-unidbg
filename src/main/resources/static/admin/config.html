@@ -3,84 +3,175 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>fqnovel-unidbg · 配置编辑器</title>
-<link rel="stylesheet" href="/css/public.css?v=2.0.0">
-<link rel="stylesheet" href="/admin/css/admin.css?v=2.0.0">
+<meta name="theme-color" content="#202027">
+<meta name="robots" content="noindex, nofollow">
+<title>配置编辑器 · fqnovel-unidbg Admin</title>
+<script>(function(){try{var t=localStorage.getItem('admin-theme')||localStorage.getItem('theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);}catch(e){}})();</script>
+<link rel="stylesheet" href="/admin/css/admin.css?v=3.0.3">
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="i-dashboard" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></symbol>
+    <symbol id="i-device" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2.5"/><line x1="10.5" y1="18.5" x2="13.5" y2="18.5"/></symbol>
+    <symbol id="i-monitor" viewBox="0 0 24 24"><polyline points="3 12 7 12 10 6 14 18 17 12 21 12"/></symbol>
+    <symbol id="i-activity" viewBox="0 0 24 24"><polyline points="3 12 7 12 10 6 14 18 17 12 21 12"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><polyline points="21 3 21 9 15 9"/><path d="M20.5 14a8.5 8.5 0 1 1-2.1-8.6L21 9"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></symbol>
+    <symbol id="i-arrow-left" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="4"/><line x1="12" y1="20" x2="12" y2="22"/><line x1="4.9" y1="4.9" x2="6.3" y2="6.3"/><line x1="17.7" y1="17.7" x2="19.1" y2="19.1"/><line x1="2" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="22" y2="12"/><line x1="4.9" y1="19.1" x2="6.3" y2="17.7"/><line x1="17.7" y1="6.3" x2="19.1" y2="4.9"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+    <symbol id="i-zap" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></symbol>
+    <symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></symbol>
+    <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/></symbol>
+    <symbol id="i-hdd" viewBox="0 0 24 24"><line x1="22" y1="12" x2="2" y2="12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><line x1="6" y1="16" x2="6.01" y2="16"/><line x1="10" y1="16" x2="10.01" y2="16"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11.5 14.5 15.5 10"/></symbol>
+    <symbol id="i-server" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></symbol>
+    <symbol id="i-save" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></symbol>
+  </defs>
+</svg>
+<div class="app">
 
-<button class="mobile-menu-toggle" id="mobile-menu-toggle" aria-label="Toggle menu">☰</button>
-<button class="theme-toggle-admin" id="adminThemeToggle" onclick="toggleAdminTheme()" title="切换主题">✦</button>
+  <aside class="sidebar" id="admin-sidebar">
+    <div class="brand">
+      <div class="brand-seal">墨</div>
+      <div class="brand-text">
+        <span class="brand-name">fqnovel-unidbg</span>
+        <span class="brand-sub">Admin Console</span>
+      </div>
+    </div>
+    <nav class="sidebar-nav" aria-label="管理导航">
+      <div class="nav-label">工作台</div>
+      <a href="/admin/dashboard.html" class="nav-item" data-section="dashboard">
+        <svg class="ic" aria-hidden="true"><use href="#i-dashboard"></use></svg>概览仪表盘
+      </a>
+      <div class="nav-label">运维</div>
+      <a href="/admin/config.html" class="nav-item" data-section="config">
+        <svg class="ic" aria-hidden="true"><use href="#i-sliders"></use></svg>配置编辑器
+      </a>
+      <a href="/admin/devices.html" class="nav-item" data-section="device-pool">
+        <svg class="ic" aria-hidden="true"><use href="#i-device"></use></svg>设备池管理
+      </a>
+      <a href="/admin/system.html" class="nav-item" data-section="system">
+        <svg class="ic" aria-hidden="true"><use href="#i-monitor"></use></svg>系统监控
+      </a>
+    </nav>
+    <div class="sidebar-footer">
+      <div class="sidebar-user">
+        <span class="dot green"></span>
+        <span>已认证 · 令牌 24h 有效</span>
+      </div>
+      <div class="sidebar-actions">
+        <button class="btn btn-sm" type="button" data-action="lock" title="锁定面板">
+          <svg class="ic ic-sm" aria-hidden="true"><use href="#i-lock"></use></svg>锁定
+        </button>
+        <a class="btn btn-sm" href="/dashboard.html">
+          <svg class="ic ic-sm" aria-hidden="true"><use href="#i-arrow-left"></use></svg>公开面板
+        </a>
+      </div>
+    </div>
+  </aside>
 
-<aside class="sidebar">
-  <div class="sidebar-header">
-    <h1>fqnovel-unidbg</h1>
-    <span class="sidebar-subtitle">管理面板</span>
+  <div class="main">
+    <header class="topbar">
+      <button class="btn btn-icon btn-ghost mobile-menu-toggle" id="mobile-menu-toggle" type="button" aria-label="打开菜单" aria-expanded="false" aria-controls="admin-sidebar">
+        <svg class="ic" aria-hidden="true"><use href="#i-menu"></use></svg>
+      </button>
+      <div class="page-head">
+        <div class="page-title"><svg class="ic" aria-hidden="true"><use href="#i-sliders"></use></svg>配置编辑器</div>
+        <div class="page-desc">可视化表单与高级 YAML 双模式 · Ctrl/⌘ + S 保存</div>
+      </div>
+      <div class="topbar-actions">
+        <span class="topbar-clock" data-clock>--:--:--</span>
+        <button class="btn btn-sm" type="button" id="btn-load-config" aria-label="重新加载配置">
+          <svg class="ic ic-sm" aria-hidden="true"><use href="#i-refresh"></use></svg><span class="btn-label">重新加载</span>
+        </button>
+        <button class="btn btn-sm btn-primary" type="button" id="btn-save-config" aria-label="保存配置" disabled>
+          <svg class="ic ic-sm" aria-hidden="true"><use href="#i-save"></use></svg><span class="btn-label">保存</span>
+        </button>
+        <button class="btn btn-icon btn-ghost" type="button" data-theme-toggle aria-label="切换主题">
+          <svg class="ic theme-ic-moon" aria-hidden="true"><use href="#i-moon"></use></svg>
+          <svg class="ic theme-ic-sun" aria-hidden="true"><use href="#i-sun"></use></svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="page">
+      <section class="dash-hero">
+        <div>
+          <h1>应用配置</h1>
+          <p>表单模式只改已知键的值行，未知键、注释与空行逐字保留；敏感字段以 <code>****</code> 脱敏显示。</p>
+        </div>
+        <div class="dash-hero-meta">
+          <span class="mono" id="cfg-saved-at">尚未加载</span>
+        </div>
+      </section>
+
+      <div class="dash-stale" id="cfg-stale" role="status">
+        <svg class="ic ic-sm" aria-hidden="true"><use href="#i-alert"></use></svg>
+        <span id="cfg-stale-text">配置加载失败</span>
+      </div>
+
+      <div class="cfg-toolbar">
+        <div class="cfg-tabs" role="tablist" aria-label="编辑模式">
+          <button class="cfg-tab active" id="tab-form" data-mode="form" role="tab" aria-selected="true" aria-controls="pane-form">可视化表单</button>
+          <button class="cfg-tab" id="tab-yaml" data-mode="yaml" role="tab" aria-selected="false" aria-controls="pane-yaml">高级 YAML</button>
+        </div>
+        <span class="cfg-save-state" id="cfg-dirty-state"><span class="dot"></span><span id="cfg-dirty-text">尚未加载</span></span>
+        <span class="spacer"></span>
+        <button class="btn btn-sm" type="button" id="btn-hot-reload" aria-label="热重载配置" title="刷新 Spring 上下文中的配置">
+          <svg class="ic ic-sm" aria-hidden="true"><use href="#i-zap"></use></svg><span class="btn-label">热重载</span>
+        </button>
+      </div>
+
+      <div class="cfg-statusbar" id="cfg-statusbar">
+        <span class="status-item">应用 <span class="cfg-appname" id="cfg-app-name">-</span><span class="cfg-badge-readonly">只读</span></span>
+        <span class="status-item" id="cfg-loaded-note">尚未加载</span>
+        <span class="status-item" id="cfg-unknown-note"></span>
+        <span class="status-item cfg-mode-hint" id="cfg-mode-hint">表单仅修改已知键的值行，未知键 / 注释 / 空行逐字保留</span>
+      </div>
+
+      <div id="cfg-masked-warnings" class="cfg-warn-box hidden"></div>
+
+      <div id="pane-form">
+        <div id="cfg-groups"></div>
+      </div>
+
+      <div id="pane-yaml" class="hidden">
+        <div class="config-editor-wrapper">
+          <textarea id="config-editor" class="config-textarea" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="正在加载配置..."></textarea>
+        </div>
+        <div class="editor-meta">
+          <span>行 <span id="editor-line">1</span> · 列 <span id="editor-col">1</span></span>
+          <span id="editor-stats">-- 行 · -- 字符</span>
+          <span class="spacer"></span>
+          <span><kbd>Ctrl</kbd> + <kbd>S</kbd> 保存 · <kbd>Tab</kbd> 缩进两格</span>
+        </div>
+        <div class="cfg-hint">修改后保存：掩码字段（值为 <code>****</code>）留空则保留原值，由后端替换为磁盘旧值；无需重输敏感字段也可保存。</div>
+      </div>
+
+      <div class="cfg-actionbar">
+        <div id="config-message" class="message hidden" role="status" aria-live="polite"></div>
+        <span class="mono" style="font-size:0.68rem;color:var(--text-3)" id="cfg-shortcut-hint">Ctrl/⌘ + S 保存</span>
+      </div>
+    </div>
   </div>
-  <nav class="sidebar-nav">
-    <a href="/admin/dashboard.html" class="nav-item" data-section="dashboard"><span class="nav-icon"><svg class="ic"><use href="/css/icons.svg#icon-dashboard"/></svg></span>概览仪表盘</a>
-    <a href="/admin/config.html" class="nav-item" data-section="config"><span class="nav-icon"><svg class="ic"><use href="/css/icons.svg#icon-settings"/></svg></span>配置编辑器</a>
-    <a href="/admin/devices.html" class="nav-item" data-section="device-pool"><span class="nav-icon"><svg class="ic"><use href="/css/icons.svg#icon-device"/></svg></span>设备池管理</a>
-    <a href="/admin/system.html" class="nav-item" data-section="system"><span class="nav-icon"><svg class="ic"><use href="/css/icons.svg#icon-monitor"/></svg></span>系统监控</a>
-  </nav>
-  <div class="sidebar-footer">
-    <button class="btn btn-sm btn-outline" onclick="lockPanel()" title="锁定面板">✦ 锁定</button>
-    <a href="/dashboard.html" class="btn btn-sm btn-outline">← 返回公开面板</a>
-  </div>
-</aside>
-
-<main class="content">
-  <section class="section active" style="display:block;">
-    <div class="section-header">
-      <div class="section-header-main">
-        <h2>配置编辑器</h2>
-        <p class="section-header-desc">可视化表单与高级 YAML 双模式编辑(Ctrl+S 快速保存)</p>
-      </div>
-      <div class="section-header-actions">
-        <button class="btn btn-sm" id="btn-load-config"><svg class="ic"><use href="/css/icons.svg#icon-refresh"/></svg> 重新加载</button>
-        <button class="btn btn-sm btn-primary" id="btn-save-config" disabled>✦ 保存</button>
-      </div>
-    </div>
-
-    <div class="cfg-tabs" role="tablist" aria-label="编辑模式">
-      <button class="cfg-tab active" id="tab-form" data-mode="form" role="tab" aria-selected="true">可视化表单</button>
-      <button class="cfg-tab" id="tab-yaml" data-mode="yaml" role="tab" aria-selected="false">高级 YAML</button>
-    </div>
-
-    <div class="cfg-statusbar" id="cfg-statusbar">
-      <span>应用标识: <span class="cfg-appname" id="cfg-app-name">-</span> <span class="cfg-badge-readonly">只读</span></span>
-      <span id="cfg-loaded-note">尚未加载</span>
-      <span id="cfg-unknown-note"></span>
-      <span class="cfg-mode-hint" id="cfg-mode-hint">表单仅修改已知键的值行,未知键 / 注释 / 空行逐字保留</span>
-    </div>
-
-    <div id="cfg-masked-warnings" class="cfg-warn-box hidden"></div>
-
-    <div id="pane-form">
-      <div id="cfg-groups"></div>
-    </div>
-
-    <div id="pane-yaml" class="hidden">
-      <div class="config-editor-wrapper">
-        <textarea id="config-editor" class="config-textarea" spellcheck="false" placeholder="正在加载配置..."></textarea>
-      </div>
-      <div class="cfg-hint">修改后保存:掩码字段(值为 <code> ****</code>)留空则保留原值,由后端替换为磁盘旧值;无需重输敏感字段也可保存。</div>
-    </div>
-
-    <div class="config-actions">
-      <div id="config-message" class="message hidden"></div>
-      <button class="btn btn-accent" id="btn-hot-reload"><svg class="ic"><use href="/css/icons.svg#icon-refresh"/></svg> 热重载</button>
-    </div>
-  </section>
-</main>
-
-<div class="toast-container" id="toast-container"></div>
-<div class="loading-overlay hidden" id="loading-overlay">
-  <div class="loading-spinner"></div>
 </div>
 
-<script src="/js/public.js?v=2.0.0"></script>
-<script src="/admin/js/admin-common.js?v=2.0.0"></script>
+<div class="toast-container" id="toast-container" role="status" aria-live="polite"></div>
+<div class="loading-overlay hidden" id="loading-overlay"><div class="loading-spinner" role="status" aria-label="加载中"></div></div>
+
+<script src="/admin/js/admin-common.js?v=3.0.3"></script>
 <script>
 (function () {
   'use strict';
@@ -151,7 +242,7 @@
   function cfgIsPlainScalarSafe(v) {
     if (v === '') return false;
     /* 无空格、无冒号/井号/引号等特殊字符的常见字面量可裸写 */
-    return /^[A-Za-z0-9._@/+=\-]+$/.test(v);
+    return /^[A-Za-z0-9._@/+=\\-]+$/.test(v);
   }
   function cfgEscapeSingle(v) { return String(v).replace(/'/g, "''"); }
   function cfgQuoteValue(v, originalStyle) {
@@ -372,32 +463,114 @@
     unknown: [],          /* 非 schema 叶键路径 */
     dirty: false,
     busy: false,
+    loading: false,
+    loaded: false,
     mode: 'form'
   };
+
+  var FIELD_MAP = {};
+  SCHEMA.forEach(function (g) {
+    g.fields.forEach(function (f) { FIELD_MAP[f.key] = f; });
+  });
 
   function fieldInputId(path) { return 'cfg-' + path.replace(/\./g, '__'); }
   function escapeAttr(s) { return escapeHtml(s); }
 
   function showMessage(msg, cls) {
     var el = $('config-message');
-    if (!msg) { el.classList.add('hidden'); return; }
+    if (!el) return;
+    if (!msg) { el.classList.add('hidden'); el.textContent = ''; return; }
     el.textContent = msg;
     el.className = 'message ' + (cls || 'info');
     el.classList.remove('hidden');
   }
 
+  function showStale(message) {
+    var box = $('cfg-stale');
+    if (!box) return;
+    var text = $('cfg-stale-text');
+    if (text && message) text.textContent = message;
+    box.classList.add('visible');
+  }
+
+  function hideStale() {
+    var box = $('cfg-stale');
+    if (box) box.classList.remove('visible');
+  }
+
   /* ============================================================
-     数据加载
+     加载 / 空态 / 错误态
      ============================================================ */
-  async function loadConfig(force) {
-    if (state.busy) return;
-    var r = await safeFetch(function () { return apiGet('/config'); }, '加载配置失败');
-    if (!r) return;
-    state.currentText = r.text || '';
+  function renderLoadingSkeleton() {
+    var html = '';
+    for (var i = 0; i < 3; i++) {
+      html += '<div class="card cfg-group-card"><div class="card-body" style="padding:18px">' +
+        '<div class="skeleton skeleton-line" style="width:32%"></div>' +
+        '<div class="skeleton skeleton-line"></div><div class="skeleton skeleton-line"></div><div class="skeleton skeleton-line" style="width:70%"></div>' +
+        '</div></div>';
+    }
+    $('cfg-groups').innerHTML = html;
+    $('cfg-loaded-note').textContent = '正在加载配置…';
+    $('cfg-dirty-text').textContent = '正在加载';
+  }
+
+  function renderLoadError(err) {
+    var message = (err && err.message) ? err.message : '无法读取配置文件';
+    $('cfg-groups').innerHTML =
+      '<div class="card cfg-group-card"><div class="card-body" style="padding:0">' +
+      renderEmpty(null, '配置加载失败', message + '；请确认服务状态后重试。', '!') +
+      '<div style="text-align:center;padding:0 20px 26px">' +
+      '<button class="btn btn-sm btn-primary" type="button" id="cfg-retry">' +
+      '<svg class="ic ic-sm"><use href="#i-refresh"></use></svg>重试</button></div></div></div>';
+    $('cfg-loaded-note').textContent = '加载失败';
+    $('cfg-dirty-text').textContent = '加载失败';
+    showStale('配置加载失败：' + message);
+    var retry = $('cfg-retry');
+    if (retry) retry.addEventListener('click', function () { loadConfig(false); });
+  }
+
+  async function loadConfig(force, internal) {
+    if (state.loading) return;
+    if (state.busy && !internal) return;
+    if (force && state.dirty) {
+      var ok = await confirmDialog('重新加载配置', '当前有未保存的修改，重新加载将丢弃这些修改。继续？', {
+        danger: true,
+        confirmText: '丢弃并重载'
+      });
+      if (!ok) return;
+    }
+
+    state.loading = true;
+    renderLoadingSkeleton();
+
+    var r = null;
+    try {
+      r = await Admin.api.get('/config', { timeout: 20000 });
+    } catch (e) {
+      state.loading = false;
+      if (e && e.status === 401) return; /* 已跳转登录页 */
+      renderLoadError(e);
+      Admin.toast.error(e && e.message ? e.message : '加载配置失败');
+      return;
+    }
+
+    var text = '';
+    if (r && r._raw === true) text = r.text || '';
+    else if (typeof r === 'string') text = r;
+    else if (r && typeof r.text === 'string') text = r.text;
+
+    state.currentText = text;
     state.dirty = false;
+    state.loaded = true;
+    state.loading = false;
     buildModel();
     renderAll();
+    hideStale();
     showMessage('', null);
+    $('cfg-saved-at').textContent = '加载于 ' + formatClock();
+    if (!text.trim()) {
+      showMessage('配置文件为空：可在「高级 YAML」模式中编写并保存。', 'info');
+    }
   }
 
   function buildModel() {
@@ -437,21 +610,23 @@
      ============================================================ */
   function controlHtml(f, id, masked, exists, v) {
     var val = (v && v.exists && !v.masked) ? String(v.v) : '';
-    var dis = (!exists && !f.noAutoInsert) ? ' disabled' : '';
+    /* 缺失键也可填写：留空保持缺失，填写后保存时才新增，避免无意义地改写配置文件 */
+    var missingHint = !exists ? ' placeholder="未设置（默认 ' + escapeAttr(f.def || '空') + '）"' : '';
+    var aria = ' aria-label="' + escapeAttr(f.label) + '"';
     switch (f.type) {
       case 'bool':
         return '<label class="cfg-toggle" title="' + escapeAttr(f.label) + '">' +
-          '<input type="checkbox" id="' + id + '"' + (val === 'true' ? ' checked' : '') + dis + '>' +
+          '<input type="checkbox" id="' + id + '"' + (val === 'true' ? ' checked' : '') + aria + '>' +
           '<span class="cfg-toggle-slider"></span></label>';
       case 'number':
-        return '<input type="number" id="' + id + '" class="cfg-input cfg-input-number" step="any" value="' + escapeAttr(val) + '"' + dis + '>';
+        return '<input type="number" id="' + id + '" class="cfg-input cfg-input-number" step="any" inputmode="numeric" value="' + escapeAttr(val) + '"' + missingHint + aria + '>';
       case 'slider':
-        return '<input type="range" id="' + id + '" class="cfg-input cfg-range" min="0" max="1" step="0.01" value="' + escapeAttr(val) + '"' + dis + '>' +
-          '<output class="cfg-range-val" id="' + id + '__out">' + escapeHtml(val) + '</output>';
+        return '<input type="range" id="' + id + '" class="cfg-input cfg-range" min="0" max="1" step="0.01" value="' + escapeAttr(val || '0') + '"' + aria + '>' +
+          '<output class="cfg-range-val" id="' + id + '__out" for="' + id + '">' + escapeHtml(val || '0') + '</output>';
       case 'password':
-        return '<input type="password" id="' + id + '" class="cfg-input" autocomplete="off" placeholder="' + (masked ? '留空则保留原值（已脱敏）' : '') + '"' + dis + '>';
+        return '<input type="password" id="' + id + '" class="cfg-input" autocomplete="new-password" placeholder="' + (masked ? '留空则保留原值（已脱敏）' : '未设置') + '"' + aria + '>';
       default:
-        return '<input type="text" id="' + id + '" class="cfg-input" value="' + escapeAttr(val) + '"' + dis + '>';
+        return '<input type="text" id="' + id + '" class="cfg-input" autocomplete="off" spellcheck="false" value="' + escapeAttr(val) + '"' + missingHint + aria + '>';
     }
   }
 
@@ -460,30 +635,32 @@
     var masked = !!(v && v.masked);
     var exists = !!(v && v.exists);
     var extra = '';
-    if (masked) extra += '<div class="cfg-extra"><span class="cfg-mask-warn">⚠ 已脱敏,留空则保留原值</span></div>';
+    if (masked) extra += '<span class="cfg-mask-warn">⚠ 已脱敏，留空则保留原值</span>';
     if (!exists) {
-      if (f.noAutoInsert) {
-        extra += '<div class="cfg-extra"><span class="cfg-missing-hint">该键当前不在 YAML 中,留空则不新增该行;填写后保存时将新增</span></div>';
-      } else {
-        extra += '<div class="cfg-extra"><span class="cfg-missing-hint">该键当前不在 YAML 中,保存时将以默认值新增(默认: ' + escapeHtml(f.def) + ')</span></div>';
-      }
+      extra += '<span class="cfg-missing-hint">该键当前不在 YAML 中，留空则保持缺失；填写后保存时新增（默认：' + escapeHtml(f.def || '空') + '）</span>';
     }
     var dupWarn = '';
     if (dupLines && dupLines.length > 1) {
-      dupWarn = '<div class="cfg-extra"><span class="cfg-warn">⚠ 重复键 ' + escapeHtml(f.key) + ' 存在 ' + dupLines.length + ' 处(第 ' + dupLines.join('、') + ' 行),保存将按末行生效</span></div>';
+      dupWarn = '<span class="cfg-warn">⚠ 重复键存在 ' + dupLines.length + ' 处（第 ' + dupLines.join('、') + ' 行），保存将按末行生效</span>';
     }
     return '<div class="cfg-field" data-path="' + escapeAttr(f.key) + '">' +
-      '<div class="cfg-label"><span>' + escapeHtml(f.label) + '</span>' +
-      '<span class="cfg-key">' + escapeHtml(f.key) + '</span>' +
-      (masked ? ' <span class="cfg-mask-warn">已脱敏</span>' : '') +
+      '<div class="cfg-meta">' +
+      '<div class="cfg-label"><span class="cfg-name">' + escapeHtml(f.label) + '</span>' +
+      (masked ? '<span class="badge badge-red badge-plain">已脱敏</span>' : '') +
       '</div>' +
-      '<div class="cfg-control">' + controlHtml(f, id, masked, exists, v) + '</div>' +
-      '<div class="cfg-desc">' + escapeHtml(f.desc) + '</div>' + extra + dupWarn +
+      '<code class="cfg-key">' + escapeHtml(f.key) + '</code>' +
+      '<div class="cfg-desc">' + escapeHtml(f.desc) + '</div>' +
+      '</div>' +
+      '<div class="cfg-control">' +
+      '<div class="cfg-control-row">' + controlHtml(f, id, masked, exists, v) + '</div>' +
+      '<div class="cfg-error" id="' + id + '__err" role="alert"></div>' +
+      '</div>' +
+      ((extra || dupWarn) ? '<div class="cfg-extra">' + extra + dupWarn + '</div>' : '') +
       '</div>';
   }
 
   function renderForm() {
-    var dups = cfgFindDuplicates(state.lines);
+    var dups = cfgFindDuplicates(state.lines || []);
     var dupByPath = {};
     dups.forEach(function (d) { dupByPath[d.path] = d.lines; });
     var html = '';
@@ -502,7 +679,7 @@
           '<span class="' + (u.masked ? 'cfg-mask-warn' : '') + '">' + (u.masked ? '已脱敏' : escapeHtml(u.v)) + '</span></div>';
       }).join('');
       unknownHtml = '<div class="card cfg-group-card" data-group="__unknown">' +
-        '<div class="card-body"><div class="cfg-group-head"><h3>其他未知键(只读)</h3>' +
+        '<div class="card-body"><div class="cfg-group-head"><h3>其他未知键（只读）</h3>' +
         '<span class="cfg-group-path">保存时逐字保留</span></div>' + rows + '</div></div>';
     }
     $('cfg-groups').innerHTML = html + unknownHtml;
@@ -511,8 +688,29 @@
   function renderStatusbar() {
     var app = state.values[APP_NAME_PATH];
     $('cfg-app-name').textContent = app && app.v ? app.v : 'unidbg-boot-server';
-    $('cfg-loaded-note').textContent = '已加载 ' + (SCHEMA.reduce(function (n, g) { return n + g.fields.length; }, 0)) + ' 项配置';
-    $('cfg-unknown-note').textContent = state.unknown.length ? '未知键 ' + state.unknown.length + ' 项(保存时逐字保留)' : '';
+    $('cfg-loaded-note').textContent = state.loaded
+      ? '已加载 ' + (SCHEMA.reduce(function (n, g) { return n + g.fields.length; }, 0)) + ' 项配置'
+      : '尚未加载';
+    $('cfg-unknown-note').textContent = state.unknown.length ? '未知键 ' + state.unknown.length + ' 项（保存时逐字保留）' : '';
+  }
+
+  function updateEditorMeta() {
+    var ta = $('config-editor');
+    if (!ta) return;
+    var value = ta.value || '';
+    $('editor-stats').textContent = (value ? value.split('\n').length : 0) + ' 行 · ' + value.length + ' 字符';
+    updateCursor();
+  }
+
+  function updateCursor() {
+    var ta = $('config-editor');
+    if (!ta) return;
+    var pos = ta.selectionStart || 0;
+    var before = (ta.value || '').slice(0, pos);
+    var line = before.split('\n').length;
+    var col = pos - before.lastIndexOf('\n');
+    $('editor-line').textContent = line;
+    $('editor-col').textContent = col;
   }
 
   function renderAll() {
@@ -520,20 +718,105 @@
     renderStatusbar();
     $('pane-form').classList.toggle('hidden', state.mode !== 'form');
     $('pane-yaml').classList.toggle('hidden', state.mode !== 'yaml');
-    if (state.mode === 'yaml') $('config-editor').value = state.currentText;
+    if (state.mode === 'yaml') {
+      $('config-editor').value = state.currentText;
+      updateEditorMeta();
+    }
     $('cfg-mode-hint').textContent = state.mode === 'form'
-      ? '表单仅修改已知键的值行,未知键 / 注释 / 空行逐字保留'
-      : '高级模式:直接编辑完整 YAML;掩码值( **** )留空则保留原值,由后端替换写入';
-    setDirty(state.dirty, true);
+      ? '表单仅修改已知键的值行，未知键 / 注释 / 空行逐字保留'
+      : '高级模式：直接编辑完整 YAML；掩码值（****）留空则保留原值，由后端替换写入';
+    setDirty(state.dirty);
   }
 
   /* ============================================================
-     Dirty / 保存
+     Dirty / 校验 / 保存
      ============================================================ */
-  function setDirty(d, silent) {
-    state.dirty = d;
+  function setDirty(d) {
+    state.dirty = !!d;
     var btn = $('btn-save-config');
-    if (btn) { btn.disabled = d ? false : true; }
+    if (btn) btn.disabled = !state.dirty || state.busy || state.loading;
+    var chip = $('cfg-dirty-state');
+    var label = $('cfg-dirty-text');
+    if (chip) chip.classList.toggle('is-dirty', state.dirty);
+    if (label) label.textContent = state.loading ? '正在加载' : (state.dirty ? '有未保存的修改' : (state.loaded ? '已同步' : '尚未加载'));
+  }
+
+  function fieldError(f, el) {
+    if (!el || el.disabled) return '';
+    if (f.type === 'number') {
+      if (el.validity && el.validity.badInput) return '请输入有效数字';
+      var raw = String(el.value).trim();
+      var known = state.values[f.key];
+      /* 已存在的数字键被清空时不再静默回填默认值，直接提示 */
+      if (raw === '') return (known && known.exists) ? '请输入数字' : '';
+      if (!/^-?\d+$/.test(raw)) return '请输入整数';
+      var n = Number(raw);
+      if (/(^|\.)port$/.test(f.key) && (n < 1 || n > 65535)) return '端口范围 1–65535';
+      if (n < 0 && /(size|connections|idle|active|wait|timeout)/.test(f.key)) return '不能为负数';
+    }
+    if (f.type === 'slider') {
+      var p = Number(el.value);
+      if (isNaN(p) || p < 0 || p > 1) return '取值范围 0–1';
+    }
+    return '';
+  }
+
+  function setFieldError(el, message) {
+    if (!el) return;
+    var field = el.closest ? el.closest('.cfg-field') : null;
+    var err = document.getElementById(el.id + '__err');
+    if (message) {
+      if (field) field.classList.add('has-error');
+      el.setAttribute('aria-invalid', 'true');
+      if (err) err.textContent = message;
+    } else {
+      if (field) field.classList.remove('has-error');
+      el.removeAttribute('aria-invalid');
+      if (err) err.textContent = '';
+    }
+  }
+
+  function validateForm() {
+    var first = null;
+    var count = 0;
+    SCHEMA.forEach(function (g) {
+      g.fields.forEach(function (f) {
+        var el = document.getElementById(fieldInputId(f.key));
+        if (!el) return;
+        var message = fieldError(f, el);
+        setFieldError(el, message);
+        if (message) {
+          count++;
+          if (!first) first = el;
+        }
+      });
+    });
+    if (first) {
+      first.focus();
+      if (first.scrollIntoView) first.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      Admin.toast.error('有 ' + count + ' 项配置格式不正确，请检查标红字段');
+    }
+    return count === 0;
+  }
+
+  function markDirtyField(el) {
+    var field = el.closest ? el.closest('.cfg-field') : null;
+    if (!field) return;
+    var path = field.getAttribute('data-path');
+    var f = FIELD_MAP[path];
+    var v = state.values[path];
+    if (!f || !v) return;
+    var changed = false;
+    if (v.masked) {
+      changed = String(el.value || '') !== '';
+    } else if (f.type === 'bool') {
+      changed = !!el.checked !== (String(v.v) === 'true');
+    } else if (v.exists) {
+      changed = String(el.value) !== String(v.v == null ? '' : v.v);
+    } else {
+      changed = String(el.value) !== '' && String(el.value) !== String(f.def == null ? '' : f.def);
+    }
+    field.classList.toggle('is-dirty', changed);
   }
 
   function readControl(f, v) {
@@ -548,27 +831,33 @@
   }
 
   function buildPatchList() {
+    /* 最小差异保存：只提交用户实际改动的字段。
+       好处：不改写未触碰行的引号/顺序，也不把缺失键静默写成默认值。 */
     var patches = [];
     SCHEMA.forEach(function (g) {
       g.fields.forEach(function (f) {
         var v = state.values[f.key];
-        var exists = v && v.exists;
-        var masked = v && v.masked;
+        var exists = !!(v && v.exists);
+        var masked = !!(v && v.masked);
+        var el = document.getElementById(fieldInputId(f.key));
         if (masked) {
-          var el = document.getElementById(fieldInputId(f.key));
-          var typed = el ? el.value : '';
-          if (typed) patches.push({ path: f.key, value: typed });
-          /* 未重新输入:不改动该行(保留 ****),留空则保留原值,由后端替换为磁盘旧值 */
-        } else if (exists) {
-          patches.push({ path: f.key, value: readControl(f, v) });
-        } else if (f.noAutoInsert) {
-          /* noAutoInsert:缺失键 + 用户未填写 → 不插入该行(留空则保留原值,不强制新增) */
-          var el2 = document.getElementById(fieldInputId(f.key));
-          var val = el2 ? el2.value : '';
-          if (val) patches.push({ path: f.key, value: val });
-        } else {
-          patches.push({ path: f.key, value: String(f.def) });
+          /* 已脱敏：只有重新输入才提交；留空由后端保留磁盘旧值 */
+          if (el && el.value) patches.push({ path: f.key, value: el.value });
+          return;
         }
+        if (exists) {
+          var next = readControl(f, v);
+          var current = String(v.v == null ? '' : v.v);
+          if (f.type === 'bool') {
+            if (next !== current.toLowerCase()) patches.push({ path: f.key, value: next });
+          } else if (next !== current) {
+            patches.push({ path: f.key, value: next });
+          }
+          return;
+        }
+        /* 缺失键：留空保持缺失，填写后才新增 */
+        var typed = el ? String(el.value) : '';
+        if (typed !== '') patches.push({ path: f.key, value: typed });
       });
     });
     return patches;
@@ -589,8 +878,8 @@
   function renderMaskedWarning(bad) {
     var box = $('cfg-masked-warnings');
     var list = bad.paths.map(function (p) { return '<li>' + escapeHtml(p) + '</li>'; }).join('');
-    box.innerHTML = '<strong>⚠ 重复敏感键死锁:以下键在 YAML 中存在多行且全部已脱敏,表单模式无法安全定位。</strong>' +
-      '<ul>' + list + '</ul><div>请删除重复键后,在「高级 YAML」模式中处理。</div>';
+    box.innerHTML = '<strong><svg class="ic ic-sm" aria-hidden="true"><use href="#i-alert"></use></svg>重复敏感键死锁：以下键在 YAML 中存在多行且全部已脱敏，表单模式无法安全定位。</strong>' +
+      '<ul>' + list + '</ul><div>请删除重复键后，在「高级 YAML」模式中处理。</div>';
     box.classList.remove('hidden');
     var btn = $('btn-save-config');
     if (btn) btn.disabled = false;
@@ -598,32 +887,43 @@
 
   async function doSave() {
     if (state.busy || !state.dirty) return;
+
     var output;
     if (state.mode === 'form') {
-      output = cfgApplyPatch(state.currentText, buildPatchList());
+      if (!validateForm()) return;
+      var patches = buildPatchList();
+      if (!patches.length) {
+        setDirty(false);
+        showToast('没有检测到修改', 'info');
+        return;
+      }
+      output = cfgApplyPatch(state.currentText, patches);
     } else {
       output = $('config-editor').value;
     }
     if (!output.trim()) { showToast('配置内容不能为空', 'error'); return; }
 
     var bad = scanMaskedInText(output, state.mode === 'form');
-    if (bad) { renderMaskedWarning(bad); showToast('存在重复敏感键,保存被拦截,请先处理重复键', 'error'); return; }
+    if (bad) { renderMaskedWarning(bad); showToast('存在重复敏感键，保存被拦截，请先处理重复键', 'error'); return; }
 
     $('cfg-masked-warnings').classList.add('hidden');
     state.busy = true;
     var btn = $('btn-save-config');
-    if (btn) { btn.disabled = true; btn.textContent = '保存中...'; }
+    setBusy(btn, true, '保存中…');
     showLoading();
+    var successMessage = '';
     try {
-      var r = await apiPut('/config', output, 'text/plain');
+      var r = await Admin.api.put('/config', output, 'text/plain', { timeout: 30000 });
       if (!r) return; /* 401 → 已重定向登录 */
       if (r.success) {
         state.currentText = output;
         state.dirty = false;
-        showToast((r.message || '配置已保存') + ',可点击「热重载」或重启生效', 'success');
-        showMessage(r.message || '配置已保存,可使用热重载或重启加载生效', 'success');
+        successMessage = (r.message || '配置已保存') + '，可点击「热重载」或重启生效';
+        showToast(successMessage, 'success');
+        $('cfg-saved-at').textContent = '保存于 ' + formatClock();
         /* 重新加载,以服务端视角刷新(敏感键将重新脱敏) */
-        await loadConfig(true);
+        await loadConfig(true, true);
+        showMessage(successMessage, 'success');
       } else {
         showMessage(r.message || '保存失败', 'error');
         showToast(r.message || '保存失败', 'error');
@@ -632,12 +932,14 @@
     } catch (e) {
       /* PUT 失败:保留表单状态 + 展示服务端错误 */
       state.dirty = true;
-      showMessage('保存失败: ' + (e && e.message ? e.message : e), 'error');
-      showToast('保存失败: ' + (e && e.message ? e.message : e), 'error');
+      var msg = '保存失败：' + (e && e.message ? e.message : e);
+      showMessage(msg, 'error');
+      showToast(msg, 'error');
     } finally {
       state.busy = false;
       hideLoading();
-      if (btn) { btn.disabled = !state.dirty; btn.textContent = '✦ 保存'; }
+      setBusy(btn, false);
+      setDirty(state.dirty);
     }
   }
 
@@ -645,13 +947,30 @@
      热重载
      ============================================================ */
   async function hotReload() {
-    var r = await safeFetch(function () { return apiPost('/refresh'); }, '热重载失败');
-    if (!r) return;
-    if (r.success) {
-      var keys = r.changedKeys;
-      showToast(r.message + (keys && keys.length ? ' 变更键: ' + keys.join(', ') : ''), 'success');
-    } else {
-      showToast(r.message || '热重载失败', 'error');
+    var btn = $('btn-hot-reload');
+    setBusy(btn, true, '重载中…');
+    try {
+      var r = await Admin.api.post('/refresh', null, { timeout: 30000 });
+      if (!r) return;
+      if (r.success) {
+        var keys = r.changedKeys;
+        var message = (r.message || '配置已热重载') + (keys && keys.length ? '：变更 ' + keys.join(', ') : '');
+        if (state.dirty) {
+          showMessage(message + '（编辑器内仍有未保存的修改）', 'info');
+        } else {
+          showMessage(message, 'success');
+        }
+        showToast(message, 'success');
+      } else {
+        showMessage(r.message || '热重载失败', 'error');
+        showToast(r.message || '热重载失败', 'error');
+      }
+    } catch (e) {
+      var msg = '热重载失败：' + (e && e.message ? e.message : e);
+      showMessage(msg, 'error');
+      showToast(msg, 'error');
+    } finally {
+      setBusy(btn, false);
     }
   }
 
@@ -661,7 +980,10 @@
   async function switchMode(mode) {
     if (mode === state.mode) return;
     if (state.dirty) {
-      var ok = await confirmDialog('切换编辑模式', '当前有未保存的修改,切换后这些修改将被丢弃。继续?');
+      var ok = await confirmDialog('切换编辑模式', '当前有未保存的修改，切换后这些修改将被丢弃。继续？', {
+        danger: true,
+        confirmText: '丢弃并切换'
+      });
       if (!ok) return;
     }
     state.mode = mode;
@@ -670,7 +992,9 @@
     $('tab-form').setAttribute('aria-selected', mode === 'form' ? 'true' : 'false');
     $('tab-yaml').setAttribute('aria-selected', mode === 'yaml' ? 'true' : 'false');
     state.dirty = false;
+    $('cfg-masked-warnings').classList.add('hidden');
     renderAll();
+    if (mode === 'yaml') $('config-editor').focus();
   }
 
   /* ============================================================
@@ -682,7 +1006,25 @@
     $('btn-hot-reload').addEventListener('click', hotReload);
     $('tab-form').addEventListener('click', function () { switchMode('form'); });
     $('tab-yaml').addEventListener('click', function () { switchMode('yaml'); });
-    $('config-editor').addEventListener('input', function () { setDirty(true); });
+
+    var editor = $('config-editor');
+    editor.addEventListener('input', function () {
+      setDirty(true);
+      updateEditorMeta();
+    });
+    editor.addEventListener('keydown', function (e) {
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        var start = this.selectionStart;
+        var end = this.selectionEnd;
+        this.value = this.value.slice(0, start) + '  ' + this.value.slice(end);
+        this.selectionStart = this.selectionEnd = start + 2;
+        setDirty(true);
+        updateEditorMeta();
+      }
+    });
+    editor.addEventListener('click', updateCursor);
+    editor.addEventListener('keyup', updateCursor);
 
     var formPane = $('pane-form');
     formPane.addEventListener('input', function (e) {
@@ -692,15 +1034,27 @@
         var out = document.getElementById(t.id + '__out');
         if (out) out.textContent = t.value;
       }
+      setFieldError(t, '');
+      markDirtyField(t);
       setDirty(true);
     });
     formPane.addEventListener('change', function (e) {
       var t = e.target;
-      if (t && t.id && t.id.indexOf('cfg-') === 0) setDirty(true);
+      if (t && t.id && t.id.indexOf('cfg-') === 0) {
+        markDirtyField(t);
+        setDirty(true);
+      }
     });
 
-    registerShortcut('ctrl+s', function (e) { e.preventDefault(); doSave(); });
-    loadConfig();
+    window.addEventListener('beforeunload', function (e) {
+      if (!state.dirty) return;
+      e.preventDefault();
+      e.returnValue = '当前有未保存的配置修改，确定离开？';
+      return e.returnValue;
+    });
+
+    registerShortcut('ctrl+s', function () { doSave(); });
+    loadConfig(false);
   });
 })();
 </script>

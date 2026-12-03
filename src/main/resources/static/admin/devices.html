@@ -3,152 +3,447 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>fqnovel-unidbg · 设备池管理</title>
-<link rel="stylesheet" href="/css/public.css?v=2.0.0">
-<link rel="stylesheet" href="/admin/css/admin.css?v=2.0.0">
+<meta name="theme-color" content="#202027">
+<meta name="robots" content="noindex, nofollow">
+<title>设备池管理 · fqnovel-unidbg Admin</title>
+<script>(function(){try{var t=localStorage.getItem('admin-theme')||localStorage.getItem('theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);}catch(e){}})();</script>
+<link rel="stylesheet" href="/admin/css/admin.css?v=3.0.3">
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="i-dashboard" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></symbol>
+    <symbol id="i-device" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2.5"/><line x1="10.5" y1="18.5" x2="13.5" y2="18.5"/></symbol>
+    <symbol id="i-monitor" viewBox="0 0 24 24"><polyline points="3 12 7 12 10 6 14 18 17 12 21 12"/></symbol>
+    <symbol id="i-activity" viewBox="0 0 24 24"><polyline points="3 12 7 12 10 6 14 18 17 12 21 12"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><polyline points="21 3 21 9 15 9"/><path d="M20.5 14a8.5 8.5 0 1 1-2.1-8.6L21 9"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></symbol>
+    <symbol id="i-arrow-left" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="4"/><line x1="12" y1="20" x2="12" y2="22"/><line x1="4.9" y1="4.9" x2="6.3" y2="6.3"/><line x1="17.7" y1="17.7" x2="19.1" y2="19.1"/><line x1="2" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="22" y2="12"/><line x1="4.9" y1="19.1" x2="6.3" y2="17.7"/><line x1="17.7" y1="6.3" x2="19.1" y2="4.9"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+    <symbol id="i-zap" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></symbol>
+    <symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></symbol>
+    <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/></symbol>
+    <symbol id="i-hdd" viewBox="0 0 24 24"><line x1="22" y1="12" x2="2" y2="12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><line x1="6" y1="16" x2="6.01" y2="16"/><line x1="10" y1="16" x2="10.01" y2="16"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11.5 14.5 15.5 10"/></symbol>
+    <symbol id="i-server" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></symbol>
+    <symbol id="i-save" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></symbol>
+  </defs>
+</svg>
+<div class="app">
 
-<button class="mobile-menu-toggle" id="mobile-menu-toggle" aria-label="Toggle menu">☰</button>
-<button class="theme-toggle-admin" id="adminThemeToggle" onclick="toggleAdminTheme()" title="切换主题">✦</button>
-
-<aside class="sidebar">
-  <div class="sidebar-header">
-    <h1>fqnovel-unidbg</h1>
-    <span class="sidebar-subtitle">管理面板</span>
-  </div>
-  <nav class="sidebar-nav">
-    <a href="/admin/dashboard.html" class="nav-item" data-section="dashboard"><span class="nav-icon"><svg class="ic"><use href="/css/icons.svg#icon-dashboard"/></svg></span>概览仪表盘</a>
-    <a href="/admin/config.html" class="nav-item" data-section="config"><span class="nav-icon"><svg class="ic"><use href="/css/icons.svg#icon-settings"/></svg></span>配置编辑器</a>
-    <a href="/admin/devices.html" class="nav-item" data-section="device-pool"><span class="nav-icon"><svg class="ic"><use href="/css/icons.svg#icon-device"/></svg></span>设备池管理</a>
-    <a href="/admin/system.html" class="nav-item" data-section="system"><span class="nav-icon"><svg class="ic"><use href="/css/icons.svg#icon-monitor"/></svg></span>系统监控</a>
-  </nav>
-  <div class="sidebar-footer">
-    <button class="btn btn-sm btn-outline" onclick="lockPanel()" title="锁定面板">✦ 锁定</button>
-    <a href="/dashboard.html" class="btn btn-sm btn-outline">← 返回公开面板</a>
-  </div>
-</aside>
-
-<main class="content">
-  <section class="section active" style="display:block;">
-    <div class="section-header">
-      <div class="section-header-main">
-        <h2>设备池管理</h2>
-        <p class="section-header-desc">查看设备池运行状态与设备健康情况,支持添加、移除与重建</p>
-      </div>
-      <div class="section-header-actions">
-        <button class="btn btn-sm" id="btn-refresh-pool"><svg class="ic"><use href="/css/icons.svg#icon-refresh"/></svg> 刷新</button>
-        <button class="btn btn-sm btn-primary" id="btn-add-device">✦ 添加设备</button>
-        <button class="btn btn-sm btn-accent" id="btn-rebuild-pool"><svg class="ic"><use href="/css/icons.svg#icon-refresh"/></svg> 重建</button>
+  <aside class="sidebar" id="admin-sidebar">
+    <div class="brand">
+      <div class="brand-seal">墨</div>
+      <div class="brand-text">
+        <span class="brand-name">fqnovel-unidbg</span>
+        <span class="brand-sub">Admin Console</span>
       </div>
     </div>
-    <div class="card">
-      <div class="card-body">
-        <div class="pool-stats" id="pool-stats"></div>
-        <div class="table-wrapper">
-          <table class="data-table" id="device-table">
-            <thead><tr><th>状态</th><th>deviceId</th><th>品牌</th><th>型号</th><th>installId</th><th>版本</th><th>操作</th></tr></thead>
-            <tbody id="device-table-body"></tbody>
-          </table>
+    <nav class="sidebar-nav" aria-label="管理导航">
+      <div class="nav-label">工作台</div>
+      <a href="/admin/dashboard.html" class="nav-item" data-section="dashboard">
+        <svg class="ic" aria-hidden="true"><use href="#i-dashboard"></use></svg>概览仪表盘
+      </a>
+      <div class="nav-label">运维</div>
+      <a href="/admin/config.html" class="nav-item" data-section="config">
+        <svg class="ic" aria-hidden="true"><use href="#i-sliders"></use></svg>配置编辑器
+      </a>
+      <a href="/admin/devices.html" class="nav-item" data-section="device-pool">
+        <svg class="ic" aria-hidden="true"><use href="#i-device"></use></svg>设备池管理
+      </a>
+      <a href="/admin/system.html" class="nav-item" data-section="system">
+        <svg class="ic" aria-hidden="true"><use href="#i-monitor"></use></svg>系统监控
+      </a>
+    </nav>
+    <div class="sidebar-footer">
+      <div class="sidebar-user">
+        <span class="dot green"></span>
+        <span>已认证 · 令牌 24h 有效</span>
+      </div>
+      <div class="sidebar-actions">
+        <button class="btn btn-sm" type="button" data-action="lock" title="锁定面板">
+          <svg class="ic ic-sm" aria-hidden="true"><use href="#i-lock"></use></svg>锁定
+        </button>
+        <a class="btn btn-sm" href="/dashboard.html">
+          <svg class="ic ic-sm" aria-hidden="true"><use href="#i-arrow-left"></use></svg>公开面板
+        </a>
+      </div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <button class="btn btn-icon btn-ghost mobile-menu-toggle" id="mobile-menu-toggle" type="button" aria-label="打开菜单" aria-expanded="false" aria-controls="admin-sidebar">
+        <svg class="ic" aria-hidden="true"><use href="#i-menu"></use></svg>
+      </button>
+      <div class="page-head">
+        <div class="page-title"><svg class="ic" aria-hidden="true"><use href="#i-device"></use></svg>设备池管理</div>
+        <div class="page-desc">查看设备健康状态，支持添加、移除与重建</div>
+      </div>
+      <div class="topbar-actions">
+        <span class="topbar-clock" data-clock>--:--:--</span>
+        <button class="btn btn-sm" type="button" id="btn-refresh-pool" aria-label="刷新设备池">
+          <svg class="ic ic-sm" aria-hidden="true"><use href="#i-refresh"></use></svg><span class="btn-label">刷新</span>
+        </button>
+        <button class="btn btn-sm btn-primary" type="button" id="btn-add-device" aria-label="添加设备">
+          <svg class="ic ic-sm" aria-hidden="true"><use href="#i-plus"></use></svg><span class="btn-label">添加设备</span>
+        </button>
+        <button class="btn btn-sm btn-danger" type="button" id="btn-rebuild-pool" aria-label="重建设备池">
+          <svg class="ic ic-sm" aria-hidden="true"><use href="#i-refresh"></use></svg><span class="btn-label">重建</span>
+        </button>
+        <button class="btn btn-icon btn-ghost" type="button" data-theme-toggle aria-label="切换主题">
+          <svg class="ic theme-ic-moon" aria-hidden="true"><use href="#i-moon"></use></svg>
+          <svg class="ic theme-ic-sun" aria-hidden="true"><use href="#i-sun"></use></svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="page">
+      <section class="dash-hero">
+        <div>
+          <h1>设备池</h1>
+          <p>轮询设备用于签名请求；移除或重建会立即影响后续请求，请谨慎操作。</p>
         </div>
-      </div>
-    </div>
-  </section>
-</main>
+        <div class="dash-hero-meta">
+          <span class="mono" id="pool-updated">尚未加载</span>
+        </div>
+      </section>
 
-<div class="toast-container" id="toast-container"></div>
-<div class="loading-overlay hidden" id="loading-overlay">
-  <div class="loading-spinner"></div>
+      <div class="dash-stale" id="pool-stale" role="status">
+        <svg class="ic ic-sm" aria-hidden="true"><use href="#i-alert"></use></svg>
+        <span id="pool-stale-text">无法获取设备池状态</span>
+      </div>
+
+      <section class="card">
+        <div class="card-header">
+          <svg class="ic" aria-hidden="true"><use href="#i-device"></use></svg>设备列表
+          <span class="card-header-extra" id="pool-summary">加载中…</span>
+        </div>
+        <div class="card-body">
+          <div class="pool-stats" id="pool-stats"></div>
+
+          <div class="table-toolbar">
+            <div class="input-group" style="max-width:300px;flex:1 1 220px">
+              <svg class="ic ic-sm" aria-hidden="true"><use href="#i-search"></use></svg>
+              <input class="input" type="search" id="device-search" placeholder="搜索 deviceId / 品牌 / 型号 / installId" autocomplete="off">
+            </div>
+            <div class="filter-group" id="device-filters" role="group" aria-label="按状态筛选">
+              <button class="filter-chip active" type="button" data-filter="all" aria-pressed="true">全部<span class="count" data-count="all">0</span></button>
+              <button class="filter-chip" type="button" data-filter="online" aria-pressed="false">在线<span class="count" data-count="online">0</span></button>
+              <button class="filter-chip" type="button" data-filter="retry" aria-pressed="false">重试<span class="count" data-count="retry">0</span></button>
+              <button class="filter-chip" type="button" data-filter="offline" aria-pressed="false">离线<span class="count" data-count="offline">0</span></button>
+            </div>
+            <span class="table-count" id="device-count">--</span>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table" id="device-table">
+              <thead>
+                <tr>
+                  <th scope="col">状态</th>
+                  <th scope="col">deviceId</th>
+                  <th scope="col">品牌</th>
+                  <th scope="col">型号</th>
+                  <th scope="col">installId</th>
+                  <th scope="col">版本</th>
+                  <th scope="col" class="cell-actions">操作</th>
+                </tr>
+              </thead>
+              <tbody id="device-table-body">
+                <tr><td colspan="7" class="table-empty"><div class="skeleton skeleton-line"></div><div class="skeleton skeleton-line"></div><div class="skeleton skeleton-line"></div></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
 </div>
 
-<script src="/js/public.js?v=2.0.0"></script>
-<script src="/admin/js/admin-common.js?v=2.0.0"></script>
+<div class="toast-container" id="toast-container" role="status" aria-live="polite"></div>
+<div class="loading-overlay hidden" id="loading-overlay"><div class="loading-spinner" role="status" aria-label="加载中"></div></div>
+
+<script src="/admin/js/admin-common.js?v=3.0.3"></script>
 <script>
-(function(){
-  // T9 健康徽章:基于现有 fetch 数据(DeviceInfo 字段)派生设备健康状态
-  function deviceHealth(d) {
-    if (d && d.deviceId && d.installId && d.cookie) return { label: '在线', cls: 'badge badge-green' };
-    if (d && d.deviceId) return { label: '重试', cls: 'badge badge-orange' };
-    return { label: '离线', cls: 'badge badge-red' };
+(function () {
+  'use strict';
+
+  var devices = [];
+  var filter = 'all';
+  var query = '';
+  var loaded = false;
+
+  function deviceHealth(device) {
+    if (device && device.deviceId && device.installId && device.cookie) return { key: 'online', label: '在线', cls: 'badge badge-green' };
+    if (device && device.deviceId) return { key: 'retry', label: '重试', cls: 'badge badge-orange' };
+    return { key: 'offline', label: '离线', cls: 'badge badge-red' };
   }
 
-  async function refresh() {
-    var tbody = $('device-table-body');
-    if (tbody) {
-      tbody.innerHTML = '<tr><td colspan="7" style="padding:16px;">' +
-        '<div style="display:flex;gap:12px;flex-direction:column;">' +
-        '<div class="skeleton skeleton-line"></div><div class="skeleton skeleton-line"></div><div class="skeleton skeleton-line"></div>' +
-        '</div></td></tr>';
-    }
-    var data = await safeFetch(function(){ return apiGet('/device-pool'); }, '加载设备池失败');
-    if (!data) {
-      if (tbody) tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:30px;">✦ 加载失败</td></tr>';
-      return;
-    }
-    renderPoolStats(data);
-    renderDeviceTable(data.devices || []);
+  function setText(id, value) {
+    var el = document.getElementById(id);
+    if (el) el.textContent = value;
   }
-  function renderPoolStats(data) {
-    var el = $('pool-stats');
-    if (!el) return;
-    var poolBadge = data.enabled
-      ? '<span class="badge badge-green">在线</span>'
-      : '<span class="badge badge-red">离线</span>';
-    el.innerHTML =
-      '<div class="pool-stat-item"><span class="stat-value">' + poolBadge + '</span><span class="stat-label">状态</span></div>' +
-      '<div class="pool-stat-item"><span class="stat-value">' + (data.currentSize || 0) + '</span><span class="stat-label">当前数量</span></div>' +
-      '<div class="pool-stat-item"><span class="stat-value">' + (data.targetSize || 0) + '</span><span class="stat-label">目标数量</span></div>' +
-      '<div class="pool-stat-item"><span class="stat-value">' + (data.nextIndex || 0) + '</span><span class="stat-label">轮询索引</span></div>';
+
+  function text(value) { return value === null || value === undefined || value === '' ? '--' : String(value); }
+
+  function shortId(value) {
+    var s = text(value);
+    return s.length > 18 ? s.slice(0, 16) + '…' : s;
   }
-  function renderDeviceTable(devices) {
-    var tbody = $('device-table-body');
+
+  function skeletonRows() {
+    var tbody = document.getElementById('device-table-body');
     if (!tbody) return;
-    if (!devices || !devices.length) {
-      tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:30px;">暂无设备数据</td></tr>';
-      return;
+    var rows = '';
+    for (var i = 0; i < 4; i++) {
+      rows += '<tr><td colspan="7" class="table-empty" style="padding:14px 16px">' +
+        '<div class="skeleton skeleton-line"></div></td></tr>';
     }
-    tbody.innerHTML = devices.map(function(d){
-      var h = deviceHealth(d);
-      return '<tr><td><span class="' + h.cls + '">' + h.label + '</span></td>' +
-        '<td style="font-size:0.75rem;">' + escapeHtml(d.deviceId||'--') + '</td>' +
-        '<td>' + escapeHtml(d.deviceBrand||'--') + '</td>' +
-        '<td>' + escapeHtml(d.deviceType||'--') + '</td>' +
-        '<td style="font-size:0.75rem;">' + escapeHtml((d.installId||'--').slice(0,16)) + '…</td>' +
-        '<td>' + escapeHtml(d.versionName||d.versionCode||'--') + '</td>' +
-        '<td><button class="btn btn-sm btn-danger remove-device" data-device-id="' + escapeHtml(d.deviceId||'') + '">移除</button></td></tr>';
-    }).join('');
-    tbody.querySelectorAll('.remove-device').forEach(function(btn){
-      btn.addEventListener('click', function(){ removeDevice(this.dataset.deviceId); });
+    tbody.innerHTML = rows;
+  }
+
+  function countByHealth() {
+    var counts = { all: devices.length, online: 0, retry: 0, offline: 0 };
+    devices.forEach(function (d) { counts[deviceHealth(d).key] += 1; });
+    return counts;
+  }
+
+  function updateCounts() {
+    var counts = countByHealth();
+    Array.prototype.forEach.call(document.querySelectorAll('[data-count]'), function (el) {
+      var key = el.getAttribute('data-count');
+      el.textContent = counts[key] != null ? counts[key] : 0;
     });
   }
-  async function addDevice() {
-    var r = await safeFetch(function(){ return apiPost('/device-pool/add'); }, '添加设备失败');
-    if (!r) return;
-    if (r.success) { showToast(r.message||'设备已添加', 'success'); refresh(); }
-    else showToast(r.message||'添加失败', 'error');
+
+  function visibleDevices() {
+    var q = query.trim().toLowerCase();
+    return devices.filter(function (d) {
+      var health = deviceHealth(d).key;
+      if (filter !== 'all' && health !== filter) return false;
+      if (!q) return true;
+      return ['deviceId', 'deviceBrand', 'deviceType', 'installId', 'versionName', 'versionCode'].some(function (field) {
+        return String(d[field] || '').toLowerCase().indexOf(q) !== -1;
+      });
+    });
   }
-  async function removeDevice(id) {
+
+  function renderPoolStats(data) {
+    var el = document.getElementById('pool-stats');
+    if (!el) return;
+    var badge = data.enabled
+      ? '<span class="badge badge-green">已启用</span>'
+      : '<span class="badge badge-red">未启用</span>';
+    el.innerHTML =
+      '<div class="pool-stat"><div class="pool-stat-label">状态</div><div class="pool-stat-value">' + badge + '</div></div>' +
+      '<div class="pool-stat"><div class="pool-stat-label">当前数量</div><div class="pool-stat-value">' + (data.currentSize || 0) + '<span class="unit">台</span></div></div>' +
+      '<div class="pool-stat"><div class="pool-stat-label">目标数量</div><div class="pool-stat-value">' + (data.targetSize || 0) + '<span class="unit">台</span></div></div>' +
+      '<div class="pool-stat"><div class="pool-stat-label">轮询索引</div><div class="pool-stat-value">' + (data.nextIndex || 0) + '</div></div>';
+  }
+
+  function renderTable() {
+    var tbody = document.getElementById('device-table-body');
+    if (!tbody) return;
+    var list = visibleDevices();
+
+    setText('device-count', '共 ' + devices.length + ' 台' + (list.length !== devices.length ? ' · 显示 ' + list.length + ' 台' : ''));
+    setText('pool-summary', devices.length + ' 台设备 · ' + (filter === 'all' ? '全部' : ({ online: '在线', retry: '重试', offline: '离线' }[filter] || '')));
+
+    if (!list.length) {
+      var emptyText = devices.length ? '没有匹配的设备' : '设备池暂无设备';
+      var emptyHint = devices.length ? '调整筛选条件或清空搜索关键字' : '点击右上角「添加设备」生成一台';
+      tbody.innerHTML = '<tr><td colspan="7" class="table-empty">' + renderEmpty(null, emptyText, emptyHint) + '</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = list.map(function (d) {
+      var health = deviceHealth(d);
+      var id = text(d.deviceId);
+      var installId = text(d.installId);
+      return '<tr>' +
+        '<td data-label="状态"><span class="' + health.cls + '">' + health.label + '</span></td>' +
+        '<td data-label="deviceId"><span class="cell-id" title="' + escapeHtml(id) + '">' + escapeHtml(shortId(id)) + '</span>' +
+        (d.deviceId ? '<button class="btn btn-icon btn-sm btn-ghost" type="button" data-copy="' + escapeHtml(id) + '" title="复制 deviceId" aria-label="复制 deviceId"><svg class="ic ic-sm"><use href="#i-copy"></use></svg></button>' : '') +
+        '</td>' +
+        '<td data-label="品牌">' + escapeHtml(text(d.deviceBrand)) + '</td>' +
+        '<td data-label="型号">' + escapeHtml(text(d.deviceType)) + '</td>' +
+        '<td data-label="installId"><span class="cell-id" title="' + escapeHtml(installId) + '">' + escapeHtml(shortId(installId)) + '</span></td>' +
+        '<td data-label="版本">' + escapeHtml(text(d.versionName || d.versionCode)) + '</td>' +
+        '<td data-label="操作" class="cell-actions">' +
+        '<button class="btn btn-sm btn-danger" type="button" data-remove="' + escapeHtml(id) + '">移除</button>' +
+        '</td>' +
+        '</tr>';
+    }).join('');
+  }
+
+  function showStale(message) {
+    var box = document.getElementById('pool-stale');
+    if (!box) return;
+    var textEl = document.getElementById('pool-stale-text');
+    if (textEl && message) textEl.textContent = message;
+    box.classList.add('visible');
+  }
+
+  function hideStale() {
+    var box = document.getElementById('pool-stale');
+    if (box) box.classList.remove('visible');
+  }
+
+  function refresh(silent) {
+    var btn = document.getElementById('btn-refresh-pool');
+    if (!silent) setBusy(btn, true, '刷新中');
+    if (!loaded) skeletonRows();
+
+    return Admin.api.get('/device-pool', { timeout: 15000 }).then(function (data) {
+      data = data || {};
+      devices = Array.isArray(data.devices) ? data.devices : [];
+      loaded = true;
+      renderPoolStats(data);
+      updateCounts();
+      renderTable();
+      setText('pool-updated', '更新于 ' + formatClock());
+      hideStale();
+    }).catch(function (err) {
+      if (err && err.status === 401) return;
+      showStale('无法获取设备池状态：' + (err && err.message ? err.message : '请检查服务状态'));
+      if (!loaded) {
+        var tbody = document.getElementById('device-table-body');
+        if (tbody) {
+          tbody.innerHTML = '<tr><td colspan="7" class="table-empty">' +
+            renderEmpty(null, '加载失败', '请点击右上角「刷新」重试', '!') + '</td></tr>';
+        }
+        setText('pool-summary', '加载失败');
+      }
+      if (!silent || !loaded) Admin.toast.error(err && err.message ? err.message : '加载设备池失败');
+    }).then(function () {
+      if (!silent) setBusy(btn, false);
+    });
+  }
+
+  function addDevice() {
+    var btn = document.getElementById('btn-add-device');
+    setBusy(btn, true, '添加中');
+    Admin.api.post('/device-pool/add').then(function (res) {
+      if (res && res.success) {
+        Admin.toast.success(res.message || '设备已添加');
+        return refresh(true);
+      }
+      Admin.toast.error((res && res.message) || '添加失败');
+    }).catch(function (err) {
+      if (err && err.status !== 401) Admin.toast.error('添加设备失败：' + (err.message || '未知错误'));
+    }).then(function () {
+      setBusy(btn, false);
+    });
+  }
+
+  function removeDevice(id, btn) {
     if (!id) return;
-    var ok = await confirmDialog('移除设备', '确定要移除设备 ' + id + ' 吗？');
-    if (!ok) return;
-    var r = await safeFetch(function(){ return apiPost('/device-pool/remove', {deviceId: id}); }, '移除设备失败');
-    if (!r) return;
-    if (r.success) { showToast(r.message||'设备已移除', 'success'); refresh(); }
-    else showToast(r.message||'移除失败', 'error');
+    var target = devices.filter(function (d) { return String(d.deviceId) === String(id); })[0];
+    var name = target ? (text(target.deviceBrand) + ' ' + text(target.deviceType)).trim() : '该设备';
+    confirmDialog('移除设备', name + '\n' + id + '\n\n移除后将不再参与签名轮询，确定继续？', {
+      danger: true,
+      confirmText: '移除'
+    }).then(function (ok) {
+      if (!ok) return;
+      setBusy(btn, true, '移除中');
+      Admin.api.post('/device-pool/remove', { deviceId: id }).then(function (res) {
+        if (res && res.success) {
+          Admin.toast.success(res.message || '设备已移除');
+          return refresh(true);
+        }
+        Admin.toast.error((res && res.message) || '移除失败');
+      }).catch(function (err) {
+        if (err && err.status !== 401) Admin.toast.error('移除设备失败：' + (err.message || '未知错误'));
+      }).then(function () {
+        setBusy(btn, false);
+      });
+    });
   }
-  async function rebuildPool() {
-    var ok = await confirmDialog('重建设备池', '确定要重新构建整个设备池吗？');
-    if (!ok) return;
-    var r = await safeFetch(function(){ return apiPost('/device-pool/rebuild'); }, '重建设备池失败');
-    if (!r) return;
-    if (r.success) { showToast(r.message||'设备池已重建', 'success'); refresh(); }
-    else showToast(r.message||'重建失败', 'error');
+
+  function rebuildPool() {
+    confirmDialog('重建设备池', '将清空当前设备池并重新生成全部设备，期间签名请求可能出现短暂失败。\n此操作不可撤销，确定继续？', {
+      danger: true,
+      confirmText: '重建'
+    }).then(function (ok) {
+      if (!ok) return;
+      var btn = document.getElementById('btn-rebuild-pool');
+      setBusy(btn, true, '重建中');
+      Admin.api.post('/device-pool/rebuild').then(function (res) {
+        if (res && res.success) {
+          Admin.toast.success(res.message || '设备池已重建');
+          return refresh(true);
+        }
+        Admin.toast.error((res && res.message) || '重建失败');
+      }).catch(function (err) {
+        if (err && err.status !== 401) Admin.toast.error('重建设备池失败：' + (err.message || '未知错误'));
+      }).then(function () {
+        setBusy(btn, false);
+      });
+    });
   }
-  document.addEventListener('DOMContentLoaded', function() {
-    refresh();
-    $('btn-refresh-pool').addEventListener('click', refresh);
-    $('btn-add-device').addEventListener('click', addDevice);
-    $('btn-rebuild-pool').addEventListener('click', rebuildPool);
+
+  document.addEventListener('DOMContentLoaded', function () {
+    refresh(false);
+
+    var refreshBtn = document.getElementById('btn-refresh-pool');
+    if (refreshBtn) refreshBtn.addEventListener('click', function () { refresh(false); });
+
+    var addBtn = document.getElementById('btn-add-device');
+    if (addBtn) addBtn.addEventListener('click', addDevice);
+
+    var rebuildBtn = document.getElementById('btn-rebuild-pool');
+    if (rebuildBtn) rebuildBtn.addEventListener('click', rebuildPool);
+
+    var search = document.getElementById('device-search');
+    if (search) {
+      search.addEventListener('input', debounce(function () {
+        query = search.value || '';
+        renderTable();
+      }, 180));
+    }
+
+    var filters = document.getElementById('device-filters');
+    if (filters) {
+      filters.addEventListener('click', function (e) {
+        var chip = e.target.closest('[data-filter]');
+        if (!chip) return;
+        filter = chip.getAttribute('data-filter');
+        Array.prototype.forEach.call(filters.querySelectorAll('[data-filter]'), function (el) {
+          var active = el === chip;
+          el.classList.toggle('active', active);
+          el.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+        renderTable();
+      });
+    }
+
+    var tbody = document.getElementById('device-table-body');
+    if (tbody) {
+      tbody.addEventListener('click', function (e) {
+        var copyBtn = e.target.closest('[data-copy]');
+        if (copyBtn) {
+          copyText(copyBtn.getAttribute('data-copy')).then(function () {
+            Admin.toast.success('deviceId 已复制');
+          }).catch(function () {
+            Admin.toast.error('复制失败，请手动选择');
+          });
+          return;
+        }
+        var removeBtn = e.target.closest('[data-remove]');
+        if (removeBtn) removeDevice(removeBtn.getAttribute('data-remove'), removeBtn);
+      });
+    }
   });
 })();
 </script>
