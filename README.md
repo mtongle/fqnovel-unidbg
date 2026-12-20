@@ -10,7 +10,7 @@
   <img src="https://img.shields.io/badge/Spring%20Boot-2.7.18-brightgreen?logo=spring" alt="Spring Boot 2.7.18">
   <img src="https://img.shields.io/badge/Unidbg-0.9.8-purple" alt="Unidbg 0.9.8">
   <img src="https://img.shields.io/badge/Maven-3.6%2B-red?logo=apachemaven" alt="Maven 3.6+">
-  <img src="https://img.shields.io/badge/License-Apache%202.0-blue" alt="License">
+  <img src="https://img.shields.io/badge/License-MITNC--1.0-red.svg" alt="License: MITNC-1.0">
   <br>
   <img src="https://img.shields.io/github/last-commit/mtongle/fqnovel-unidbg?logo=git" alt="Last Commit">
   <img src="https://img.shields.io/github/commit-activity/m/mtongle/fqnovel-unidbg" alt="Commit Activity">
@@ -334,6 +334,12 @@ results/   — 全本下载输出
 - [zhkl0228/unidbg](https://github.com/zhkl0228/unidbg) — Android ARM 代码模拟引擎
 - [anjia0532/unidbg-boot-server](https://github.com/anjia0532/unidbg-boot-server) — 本项目基础框架
 - [rudo-rs/fqnovel-api](https://github.com/rudo-rs/fqnovel-api) — Rust 版番茄小说 API 参考
+
+## 📄 许可
+
+本仓库自身的新增与修改采用 [MIT + NO CLAUDE 许可（MITNC-1.0）](LICENSE)（Copyright (c) 2026 mtongle）：授予除 Anthropic, PBC 及其关联方之外的任何主体使用、复制、修改、合并、发布、分发、再许可和/或销售的权利，条件是保留版权声明、许可声明与第 2 条 No Claude Exclusion。
+
+基础框架来自 [anjia0532/unidbg-boot-server](https://github.com/anjia0532/unidbg-boot-server)（Apache-2.0，版权归原作者）；上游 fqnovel-unidbg（[buding9527](https://github.com/buding9527/fqnovel-unidbg) / [zero199901](https://github.com/zero199901/fqnovel-unidbg)）原有代码的版权归其各自作者。`libmetasec_ml.so` 等第三方文件遵循其各自许可。
 
 ## 📄 免责声明
 
