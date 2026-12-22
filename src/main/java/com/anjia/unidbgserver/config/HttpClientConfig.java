@@ -13,6 +13,7 @@ import org.springframework.http.client.HttpComponentsClientHttpRequestFactory;
 import org.springframework.web.client.RestTemplate;
 
 import javax.annotation.PreDestroy;
+import javax.annotation.Resource;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -51,6 +52,9 @@ public class HttpClientConfig {
 
     private CloseableHttpClient httpClient;
 
+    @Resource
+    private EgressRiskInterceptor egressRiskInterceptor;
+
     @Bean
     public RestTemplate restTemplate() {
         PoolingHttpClientConnectionManager connectionManager = new PoolingHttpClientConnectionManager();
@@ -88,7 +92,10 @@ public class HttpClientConfig {
 
         log.info("HttpClient 连接池初始化完成: max={}, perRoute={}, connectTimeout={}ms, readTimeout={}ms",
                 maxConnections, maxConnectionsPerRoute, connectTimeoutMs, readTimeoutMs);
-        return new RestTemplate(factory);
+        RestTemplate restTemplate = new RestTemplate(factory);
+        // 出口级风控闸门：所有上游 HTTP 请求统一走 冷却快速失败 / 半开单探测 / 令牌桶限流
+        restTemplate.getInterceptors().add(egressRiskInterceptor);
+        return restTemplate;
     }
 
     @PreDestroy

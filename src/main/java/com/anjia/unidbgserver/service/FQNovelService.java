@@ -189,6 +189,12 @@ public class FQNovelService {
                             registerKeyService.getKeyRegisterTs(currentDevice),
                             requestedDevice != null);
 
+                        boolean breakerOpened = riskControlBreaker != null
+                                && riskControlBreaker.recordEmptyResponse("batch_full");
+                        if (breakerOpened) {
+                            return FQNovelResponse.error("批量获取章节内容失败: 上游风控(空响应)，已进入出口熔断冷却，请稍后重试");
+                        }
+
                         if (requestedDevice != null) {
                             refreshRegisterKeyForFixedDeviceRetry(currentDevice, "empty_response", attempt, maxAttempts);
                         } else {

@@ -41,6 +41,9 @@ public class FQRegisterKeyService {
     @Resource
     private RestTemplate restTemplate;
 
+    @Resource
+    private RiskControlBreaker riskControlBreaker;
+
     private final Map<String, DeviceRegisterKeyCache> registerKeyCacheByDevice = new ConcurrentHashMap<>();
 
     private static class DeviceRegisterKeyCache {
@@ -175,6 +178,10 @@ public class FQRegisterKeyService {
      * @return RegisterKey响应
      */
     private FQRegisterKeyResponse fetchRegisterKey(DeviceInfo fixedDevice) throws Exception {
+        if (riskControlBreaker != null && riskControlBreaker.isOpen()) {
+            throw new RuntimeException("上游风控冷却中，剩余 "
+                    + (riskControlBreaker.remainingMs() / 1000) + " 秒（出口熔断保护），暂不刷新 registerkey");
+        }
         int maxAttempts = fixedDevice != null ? 2 : Math.max(2, devicePoolService.getTargetPoolSize() + 1);
         Exception lastException = null;
 
@@ -230,6 +237,12 @@ public class FQRegisterKeyService {
                         safeDeviceId(currentDevice),
                         buildDeviceCacheKey(currentDevice));
 
+                    boolean breakerOpened = riskControlBreaker != null
+                            && riskControlBreaker.recordEmptyResponse("registerkey");
+                    if (breakerOpened) {
+                        throw new RuntimeException("上游风控(空响应)，已进入出口熔断冷却，暂停刷新 registerkey");
+                    }
+
                     if (fixedDevice == null) {
                         devicePoolService.removeAndReplenish(currentDevice, "registerkey empty response");
                     }
@@ -237,6 +250,10 @@ public class FQRegisterKeyService {
                 }
                 throw e;
             }
+        }
+
+        if (riskControlBreaker != null) {
+            riskControlBreaker.onRiskSignal("registerkey 空响应重试耗尽");
         }
 
         if (lastException != null) {

@@ -261,6 +261,11 @@ public class FQSearchService {
                         attempt,
                         maxAttempts,
                         currentDevice != null ? currentDevice.getDeviceId() : null);
+                    boolean breakerOpened = riskControlBreaker != null
+                            && riskControlBreaker.recordEmptyResponse("search");
+                    if (breakerOpened) {
+                        return FQNovelResponse.error("搜索请求失败: 上游风控(空响应)，已进入出口熔断冷却，请稍后重试");
+                    }
                     devicePoolService.removeAndReplenish(currentDevice, "search empty response");
                     continue;
                 }
@@ -346,6 +351,11 @@ public class FQSearchService {
                         attempt,
                         maxAttempts,
                         currentDevice != null ? currentDevice.getDeviceId() : null);
+                    boolean breakerOpened = riskControlBreaker != null
+                            && riskControlBreaker.recordEmptyResponse("directory");
+                    if (breakerOpened) {
+                        return FQNovelResponse.error("获取书籍目录失败: 上游风控(空响应)，已进入出口熔断冷却，请稍后重试");
+                    }
                     devicePoolService.removeAndReplenish(currentDevice, "directory empty response");
                     continue;
                 }

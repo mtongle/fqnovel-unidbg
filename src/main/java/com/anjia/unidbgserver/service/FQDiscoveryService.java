@@ -42,9 +42,20 @@ public class FQDiscoveryService {
     private final RestTemplate restTemplate;
     private final ObjectMapper objectMapper;
 
+    @Resource
+    private RiskControlBreaker riskControlBreaker;
+
     public FQDiscoveryService(RestTemplate restTemplate, ObjectMapper objectMapper) {
         this.restTemplate = restTemplate;
         this.objectMapper = objectMapper;
+    }
+
+    private FQNovelResponse<FQCategoryFrontResponse> fastFailIfBreakerOpen() {
+        if (riskControlBreaker != null && riskControlBreaker.isOpen()) {
+            return FQNovelResponse.error("获取分类发现页失败: 上游风控冷却中，剩余 "
+                    + (riskControlBreaker.remainingMs() / 1000) + " 秒（出口熔断保护，暂不重试设备）");
+        }
+        return null;
     }
 
     /**
@@ -54,6 +65,10 @@ public class FQDiscoveryService {
     public CompletableFuture<FQNovelResponse<FQCategoryFrontResponse>> getCategoryFrontPage(
             Integer categoryTab, Boolean needHot, String source) {
         return CompletableFuture.supplyAsync(() -> {
+            FQNovelResponse<FQCategoryFrontResponse> blocked = fastFailIfBreakerOpen();
+            if (blocked != null) {
+                return blocked;
+            }
             int maxAttempts = Math.max(2, devicePoolService.getTargetPoolSize() + 1);
             for (int attempt = 1; attempt <= maxAttempts; attempt++) {
                 DeviceInfo currentDevice = devicePoolService.nextDevice();
@@ -80,16 +95,27 @@ public class FQDiscoveryService {
                     if (dataNode != null) {
                         result = objectMapper.treeToValue(dataNode, FQCategoryFrontResponse.class);
                     }
+                    if (riskControlBreaker != null) {
+                        riskControlBreaker.onSuccess();
+                    }
                     return FQNovelResponse.success(result);
                 } catch (Exception e) {
                     if (isEmptyResponseError(e)) {
                         log.warn("分类发现页接口空响应，重试 attempt={}/{}", attempt, maxAttempts);
+                        boolean breakerOpened = riskControlBreaker != null
+                                && riskControlBreaker.recordEmptyResponse("category_front");
+                        if (breakerOpened) {
+                            return FQNovelResponse.error("获取分类发现页失败: 上游风控(空响应)，已进入出口熔断冷却，请稍后重试");
+                        }
                         devicePoolService.removeAndReplenish(currentDevice, "category_front empty");
                         continue;
                     }
                     log.error("获取分类发现页失败", e);
                     return FQNovelResponse.error("获取分类发现页失败: " + e.getMessage());
                 }
+            }
+            if (riskControlBreaker != null) {
+                riskControlBreaker.onRiskSignal("category_front 空响应重试耗尽");
             }
             return FQNovelResponse.error("获取分类发现页失败: 设备池重试后仍为空响应");
         }, bizExecutor);
@@ -102,6 +128,10 @@ public class FQDiscoveryService {
             String categoryId, int offset, int limit, String subCategoryId,
             String sortBy, String bookStatus, String wordNumber) {
         return CompletableFuture.supplyAsync(() -> {
+            if (riskControlBreaker != null && riskControlBreaker.isOpen()) {
+                return FQNovelResponse.error("获取分类书籍列表失败: 上游风控冷却中，剩余 "
+                        + (riskControlBreaker.remainingMs() / 1000) + " 秒（出口熔断保护，暂不重试设备）");
+            }
             int maxAttempts = Math.max(2, devicePoolService.getTargetPoolSize() + 1);
             for (int attempt = 1; attempt <= maxAttempts; attempt++) {
                 DeviceInfo currentDevice = devicePoolService.nextDevice();
@@ -126,17 +156,28 @@ public class FQDiscoveryService {
 
                     JsonNode rootNode = objectMapper.readTree(responseBody);
                     FQCategoryLandingResponse result = parseLandingResponse(rootNode);
+                    if (riskControlBreaker != null) {
+                        riskControlBreaker.onSuccess();
+                    }
                     return FQNovelResponse.success(result);
                 } catch (Exception e) {
                     if (isEmptyResponseError(e)) {
                         log.warn("分类落地页接口空响应，重试 attempt={}/{}, categoryId={}",
                                 attempt, maxAttempts, categoryId);
+                        boolean breakerOpened = riskControlBreaker != null
+                                && riskControlBreaker.recordEmptyResponse("category_landing");
+                        if (breakerOpened) {
+                            return FQNovelResponse.error("获取分类书籍列表失败: 上游风控(空响应)，已进入出口熔断冷却，请稍后重试");
+                        }
                         devicePoolService.removeAndReplenish(currentDevice, "category_landing empty");
                         continue;
                     }
                     log.error("获取分类落地页失败 - categoryId: {}", categoryId, e);
                     return FQNovelResponse.error("获取分类书籍列表失败: " + e.getMessage());
                 }
+            }
+            if (riskControlBreaker != null) {
+                riskControlBreaker.onRiskSignal("category_landing 空响应重试耗尽");
             }
             return FQNovelResponse.error("获取分类书籍列表失败: 设备池重试后仍为空响应");
         }, bizExecutor);
@@ -148,6 +189,10 @@ public class FQDiscoveryService {
     public CompletableFuture<FQNovelResponse<FQCategoryCellResponse>> getCategoryCellData(
             int newCategoryTab, int reqType, int distinctStyle) {
         return CompletableFuture.supplyAsync(() -> {
+            if (riskControlBreaker != null && riskControlBreaker.isOpen()) {
+                return FQNovelResponse.error("获取分类Cell数据失败: 上游风控冷却中，剩余 "
+                        + (riskControlBreaker.remainingMs() / 1000) + " 秒（出口熔断保护，暂不重试设备）");
+            }
             int maxAttempts = Math.max(2, devicePoolService.getTargetPoolSize() + 1);
             for (int attempt = 1; attempt <= maxAttempts; attempt++) {
                 DeviceInfo currentDevice = devicePoolService.nextDevice();
@@ -185,16 +230,27 @@ public class FQDiscoveryService {
                             result.setHasMore(dataNode.get("has_more").asBoolean());
                         }
                     }
+                    if (riskControlBreaker != null) {
+                        riskControlBreaker.onSuccess();
+                    }
                     return FQNovelResponse.success(result);
                 } catch (Exception e) {
                     if (isEmptyResponseError(e)) {
                         log.warn("分类Cell数据接口空响应，重试 attempt={}/{}", attempt, maxAttempts);
+                        boolean breakerOpened = riskControlBreaker != null
+                                && riskControlBreaker.recordEmptyResponse("category_cell");
+                        if (breakerOpened) {
+                            return FQNovelResponse.error("获取分类Cell数据失败: 上游风控(空响应)，已进入出口熔断冷却，请稍后重试");
+                        }
                         devicePoolService.removeAndReplenish(currentDevice, "category_cell empty");
                         continue;
                     }
                     log.error("获取分类Cell数据失败", e);
                     return FQNovelResponse.error("获取分类Cell数据失败: " + e.getMessage());
                 }
+            }
+            if (riskControlBreaker != null) {
+                riskControlBreaker.onRiskSignal("category_cell 空响应重试耗尽");
             }
             return FQNovelResponse.error("获取分类Cell数据失败: 设备池重试后仍为空响应");
         }, bizExecutor);

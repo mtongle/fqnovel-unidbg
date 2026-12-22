@@ -241,9 +241,10 @@ public class DevicePoolService {
             return;
         }
 
-        // 风控熔断期禁止注册新设备：上游会拒绝一切请求，注册只会烧设备并延长风控窗口
-        if (riskControlBreaker != null && riskControlBreaker.isOpen()) {
-            log.warn("[风控熔断] 冷却中（剩余 {}s），暂停补充设备", riskControlBreaker.remainingMs() / 1000);
+        // 出口风控闸门：熔断/半开探测/刚出现空响应期间禁止注册新设备
+        if (riskControlBreaker != null && !riskControlBreaker.canRegisterDevice()) {
+            log.warn("[风控熔断] 出口冷却/降级中（state={}，剩余 {}s），暂停补充设备",
+                    riskControlBreaker.getStatus().get("state"), riskControlBreaker.remainingMs() / 1000);
             return;
         }
 
@@ -253,12 +254,26 @@ public class DevicePoolService {
         int target = getTargetPoolSize();
         int attempts = 0;
         int maxAttempts = Math.max(target * 4, 8);
+        int consecutiveFailures = 0;
 
         while (devicePool.size() < target && attempts < maxAttempts) {
+            if (riskControlBreaker != null && !riskControlBreaker.canRegisterDevice()) {
+                log.warn("[风控熔断] 设备注册闸门关闭，提前结束本轮补充（current={}, target={}）",
+                        devicePool.size(), target);
+                break;
+            }
             attempts++;
             DeviceInfo deviceInfo = createAndRegisterDevice();
             if (deviceInfo != null) {
                 devicePool.add(deviceInfo);
+                consecutiveFailures = 0;
+            } else {
+                consecutiveFailures++;
+                if (consecutiveFailures >= 2) {
+                    log.warn("设备注册连续失败 {} 次，停止本轮补充（current={}, target={}）",
+                            consecutiveFailures, devicePool.size(), target);
+                    break;
+                }
             }
         }
 
@@ -268,6 +283,9 @@ public class DevicePoolService {
     }
 
     private DeviceInfo createAndRegisterDevice() {
+        if (riskControlBreaker != null && !riskControlBreaker.canRegisterDevice()) {
+            return null;
+        }
         DeviceRegisterRequest request = DeviceRegisterRequest.builder()
             .useRealAlgorithm(true)
             .useRealBrand(true)

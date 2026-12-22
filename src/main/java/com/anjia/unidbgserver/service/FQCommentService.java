@@ -38,6 +38,9 @@ public class FQCommentService {
     @Resource(name = "bizExecutor")
     private Executor bizExecutor;
 
+    @Resource
+    private RiskControlBreaker riskControlBreaker;
+
     public CompletableFuture<FQNovelResponse<JsonNode>> getCommentIdeaList(FQCommentIdeaRequest request) {
         return CompletableFuture.supplyAsync(() -> {
             String path = "/novel/commentapi/idea/list/" + request.getChapterId() + "/v1";
@@ -120,6 +123,11 @@ public class FQCommentService {
             String apiLabel,
             String businessId) {
 
+        if (riskControlBreaker != null && riskControlBreaker.isOpen()) {
+            return FQNovelResponse.error("获取" + apiLabel + "失败: 上游风控冷却中，剩余 "
+                    + (riskControlBreaker.remainingMs() / 1000) + " 秒（出口熔断保护，暂不重试设备）");
+        }
+
         int maxAttempts = Math.max(2, devicePoolService.getTargetPoolSize() + 1);
         for (int attempt = 1; attempt <= maxAttempts; attempt++) {
             DeviceInfo currentDevice = devicePoolService.nextDevice();
@@ -156,12 +164,26 @@ public class FQCommentService {
                 }
 
                 JsonNode jsonResponse = objectMapper.readTree(responseBody);
+                if (isIllegalAccessResponse(responseBody)) {
+                    if (riskControlBreaker != null) {
+                        riskControlBreaker.onRiskSignal(apiLabel + " ILLEGAL_ACCESS");
+                    }
+                    return FQNovelResponse.error("获取" + apiLabel + "失败: 上游风控(ILLEGAL_ACCESS)，已进入出口熔断冷却");
+                }
+                if (riskControlBreaker != null) {
+                    riskControlBreaker.onSuccess();
+                }
                 return FQNovelResponse.success(jsonResponse);
             } catch (Exception e) {
                 if (isEmptyResponseError(e)) {
                     log.warn("{}接口空响应，剔除并补充设备后重试。attempt={}/{}, deviceId={}",
                         apiLabel, attempt, maxAttempts,
                         currentDevice != null ? currentDevice.getDeviceId() : null);
+                    boolean breakerOpened = riskControlBreaker != null
+                            && riskControlBreaker.recordEmptyResponse(apiLabel);
+                    if (breakerOpened) {
+                        return FQNovelResponse.error("获取" + apiLabel + "失败: 上游风控(空响应)，已进入出口熔断冷却，请稍后重试");
+                    }
                     devicePoolService.removeAndReplenish(currentDevice, apiLabel + " empty response");
                     continue;
                 }
@@ -169,7 +191,15 @@ public class FQCommentService {
                 return FQNovelResponse.error("获取" + apiLabel + "失败: " + e.getMessage());
             }
         }
+        if (riskControlBreaker != null) {
+            riskControlBreaker.onRiskSignal(apiLabel + " 空响应重试耗尽");
+        }
         return FQNovelResponse.error("获取" + apiLabel + "失败: 设备池重试后仍为空响应");
+    }
+
+    private boolean isIllegalAccessResponse(String responseBody) {
+        return responseBody != null
+                && (responseBody.contains("ILLEGAL_ACCESS") || responseBody.contains("\"code\":110"));
     }
 
     private String decompressGzipResponse(byte[] gzipData) throws Exception {

@@ -2,6 +2,7 @@ package com.anjia.unidbgserver.web;
 
 import com.anjia.unidbgserver.service.DevicePoolService;
 import com.anjia.unidbgserver.service.FQEncryptServiceWorker;
+import com.anjia.unidbgserver.service.RiskControlBreaker;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -33,6 +34,9 @@ public class AdminMonitorController {
 
     @Autowired(required = false)
     private RedisTemplate<String, String> redisTemplate;
+
+    @Autowired(required = false)
+    private RiskControlBreaker riskControlBreaker;
 
     @Value("${application.http-client.connect-timeout-ms:5000}")
     private int httpConnectTimeoutMs;
@@ -82,6 +86,9 @@ public class AdminMonitorController {
         data.put("threads", threads);
 
         data.put("devicePool", devicePoolService.getPoolStatus());
+        if (riskControlBreaker != null) {
+            data.put("riskControl", riskControlBreaker.getStatus());
+        }
 
         if (fqEncryptWorker != null) {
             try {
