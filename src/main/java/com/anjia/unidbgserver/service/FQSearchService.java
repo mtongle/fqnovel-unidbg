@@ -251,6 +251,7 @@ public class FQSearchService {
                 JsonNode jsonResponse = objectMapper.readTree(responseBody);
                 int tabType = searchRequest.getTabType() != null ? searchRequest.getTabType() : 3;
                 FQSearchResponse searchResponse = parseSearchResponse(jsonResponse, tabType);
+                devicePoolService.recordDeviceSuccess(currentDevice);
                 if (riskControlBreaker != null) {
                     riskControlBreaker.onSuccess();
                 }
@@ -261,6 +262,7 @@ public class FQSearchService {
                         attempt,
                         maxAttempts,
                         currentDevice != null ? currentDevice.getDeviceId() : null);
+                    devicePoolService.recordDeviceFailure(currentDevice);
                     continue;
                 }
 
@@ -335,6 +337,7 @@ public class FQSearchService {
                 FQDirectoryResponse directoryResponse = objectMapper.treeToValue(dataNode, FQDirectoryResponse.class);
 
                 enhanceChapterList(directoryResponse);
+                devicePoolService.recordDeviceSuccess(currentDevice);
                 if (riskControlBreaker != null) {
                     riskControlBreaker.onSuccess();
                 }
@@ -345,6 +348,7 @@ public class FQSearchService {
                         attempt,
                         maxAttempts,
                         currentDevice != null ? currentDevice.getDeviceId() : null);
+                    devicePoolService.recordDeviceFailure(currentDevice);
                     continue;
                 }
 

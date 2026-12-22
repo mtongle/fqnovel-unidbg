@@ -38,9 +38,43 @@ public class DevicePoolService {
     private final AtomicInteger roundRobinIndex = new AtomicInteger(0);
     private final Object poolLock = new Object();
 
+    /**
+     * 设备健康状态（按 deviceId 维度）：
+     * 上游正文接口会对部分设备返回 200 空响应 / ILLEGAL_ACCESS（设备级风控），
+     * 同一设备随后会持续被拒，因此连续失败 2 次即标记为不健康，优先从健康设备里轮询；
+     * 不健康设备会被延迟替换（只在服务整体「有成功请求」时才替换，避免 IP 级封禁期间又开注册风暴）。
+     */
+    private final Map<String, DeviceHealth> healthMap = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** 失败达到该次数即标记为不健康：实测被风控设备会稳定失败，一次即绕开 */
+    private static final int UNHEALTHY_FAILURE_THRESHOLD = 1;
+    /** 不健康超过该时长后移除并注册替换设备 */
+    private static final long UNHEALTHY_REPLACE_DELAY_MS = 30_000L;
+    /** 不健康设备在该时长后允许被重新探测（上游风控窗口可能已过） */
+    private static final long UNHEALTHY_RECOVERY_PROBE_MS = 10 * 60_000L;
+
+    private static final class DeviceHealth {
+        volatile int consecutiveFailures;
+        volatile long lastFailureAt;
+        volatile long unhealthySince;
+    }
+
     /** 补充设备的最小间隔：避免池空时每个请求都触发一次耗时的设备注册（防击穿/雪崩） */
     private static final long REPLENISH_COOLDOWN_MS = 5_000L;
     private volatile long lastReplenishAttemptMs = 0L;
+
+    /** 异步替换不健康设备：不能阻塞用户请求的响应线程 */
+    private final java.util.concurrent.ExecutorService pruneExecutor =
+            java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "device-prune");
+                t.setDaemon(true);
+                return t;
+            });
+
+    @javax.annotation.PreDestroy
+    public void shutdownPruneExecutor() {
+        pruneExecutor.shutdownNow();
+    }
 
     /**
      * 最近一次调用 nextDevice() 返回的设备
@@ -72,18 +106,35 @@ public class DevicePoolService {
         }
 
         // floorMod 处理 AtomicInteger 溢出为负的情况；池并发缩容时重试取快照
+        // 优先从健康设备里轮询：设备级风控会把单台设备永久拒掉，盲选会浪费重试并拖慢响应
         for (int tries = 0; tries < 3; tries++) {
+            DeviceInfo picked = null;
+            int start = roundRobinIndex.get();
             int size = pool.size();
             if (size == 0) {
                 break;
             }
-            int idx = Math.floorMod(roundRobinIndex.getAndIncrement(), size);
-            if (idx < pool.size()) {
-                DeviceInfo device = pool.get(idx);
-                if (device != null) {
-                    this.lastUsedDevice = device;
-                    return device;
+            for (int i = 0; i < size; i++) {
+                int idx = Math.floorMod(start + i, size);
+                if (idx >= pool.size()) {
+                    break;
                 }
+                DeviceInfo candidate = pool.get(idx);
+                if (candidate != null && isHealthy(candidate)) {
+                    roundRobinIndex.set(start + i + 1);
+                    picked = candidate;
+                    break;
+                }
+            }
+            if (picked == null) {
+                // 全部不健康：仍按轮询兜底返回一个（请求会失败并由调用方计入风控/触发熔断）
+                int idx = Math.floorMod(start, pool.size());
+                roundRobinIndex.set(start + 1);
+                picked = pool.get(idx);
+            }
+            if (picked != null) {
+                this.lastUsedDevice = picked;
+                return picked;
             }
         }
 
@@ -135,6 +186,7 @@ public class DevicePoolService {
             if (removed > 0) {
                 log.warn("设备已从池中移除，reason={}, removed={}, deviceId={}, installId={}",
                     reason, removed, badDevice.getDeviceId(), badDevice.getInstallId());
+                healthMap.remove(healthKey(badDevice));
             }
             replenishPoolLocked();
         }
@@ -148,6 +200,7 @@ public class DevicePoolService {
         }
         synchronized (poolLock) {
             devicePool.clear();
+            healthMap.clear();
             roundRobinIndex.set(0);
             replenishPoolLocked();
             log.info("设备池初始化完成，current={}, target={}", devicePool.size(), getTargetPoolSize());
@@ -163,6 +216,7 @@ public class DevicePoolService {
             devicePool.removeIf(device -> deviceId.trim().equals(device.getDeviceId()));
             int removed = beforeSize - devicePool.size();
             if (removed > 0) {
+                healthMap.remove("d:" + deviceId.trim());
                 log.info("手动移除设备 deviceId={}, 池中剩余 {} 个设备", deviceId, devicePool.size());
                 replenishPoolLocked();
                 return true;
@@ -194,12 +248,153 @@ public class DevicePoolService {
         }
     }
 
+    /**
+     * 记录一次上游请求失败（空响应 / ILLEGAL_ACCESS / 无效载荷）。
+     * 连续失败达到阈值即把该设备标记为不健康，后续优先绕开它。
+     * 不在这里立即注册替换设备：失败可能是出口 IP 级风控，风暴中注册新设备只会恶化。
+     */
+    public void recordDeviceFailure(DeviceInfo device) {
+        if (device == null) {
+            return;
+        }
+        String key = healthKey(device);
+        if (key == null) {
+            return;
+        }
+        DeviceHealth health = healthMap.computeIfAbsent(key, k -> new DeviceHealth());
+        synchronized (health) {
+            health.lastFailureAt = System.currentTimeMillis();
+            if (health.consecutiveFailures < Integer.MAX_VALUE) {
+                health.consecutiveFailures++;
+            }
+            if (health.consecutiveFailures >= UNHEALTHY_FAILURE_THRESHOLD && health.unhealthySince == 0L) {
+                health.unhealthySince = health.lastFailureAt;
+                log.info("设备标记为不健康（失败 {} 次），后续请求绕开 - deviceId={}",
+                        health.consecutiveFailures, device.getDeviceId());
+            }
+        }
+    }
+
+    /**
+     * 记录一次上游请求成功：清零该设备的失败计数；
+     * 并借服务健康的时机，分批（每次至多 1 台，受注册最小间隔约束）替换长期不健康的设备。
+     */
+    public void recordDeviceSuccess(DeviceInfo device) {
+        if (device != null) {
+            String key = healthKey(device);
+            if (key != null) {
+                DeviceHealth health = healthMap.get(key);
+                if (health != null) {
+                    synchronized (health) {
+                        health.consecutiveFailures = 0;
+                        health.unhealthySince = 0L;
+                        health.lastFailureAt = 0L;
+                    }
+                }
+            }
+        }
+        pruneExecutor.execute(() -> {
+            try {
+                pruneOneUnhealthyDevice();
+            } catch (Exception e) {
+                log.warn("替换不健康设备失败", e);
+            }
+        });
+    }
+
+    private void pruneOneUnhealthyDevice() {
+        if (!isEnabled() || devicePool.isEmpty()) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        DeviceInfo candidate = null;
+        for (DeviceInfo device : devicePool) {
+            if (device == null) {
+                continue;
+            }
+            DeviceHealth health = healthMap.get(healthKey(device));
+            if (health == null) {
+                continue;
+            }
+            long unhealthySince;
+            synchronized (health) {
+                unhealthySince = health.unhealthySince;
+            }
+            if (unhealthySince > 0 && now - unhealthySince >= UNHEALTHY_REPLACE_DELAY_MS) {
+                candidate = device;
+                break;
+            }
+        }
+        if (candidate == null) {
+            return;
+        }
+        if (riskControlBreaker != null && riskControlBreaker.isOpen()) {
+            return;
+        }
+        removeAndReplenish(candidate, "不健康设备延迟替换");
+    }
+
+    private boolean isHealthy(DeviceInfo device) {
+        if (device == null) {
+            return false;
+        }
+        String key = healthKey(device);
+        if (key == null) {
+            return true;
+        }
+        DeviceHealth health = healthMap.get(key);
+        if (health == null) {
+            return true;
+        }
+        synchronized (health) {
+            if (health.consecutiveFailures < UNHEALTHY_FAILURE_THRESHOLD) {
+                return true;
+            }
+            // 长时间不健康后允许一次重新探测（上游风控窗口可能已经过去）
+            long now = System.currentTimeMillis();
+            if (health.unhealthySince > 0 && now - health.unhealthySince >= UNHEALTHY_RECOVERY_PROBE_MS) {
+                health.consecutiveFailures = UNHEALTHY_FAILURE_THRESHOLD - 1;
+                health.unhealthySince = 0L;
+                return true;
+            }
+            return false;
+        }
+    }
+
+    private String healthKey(DeviceInfo device) {
+        if (device == null) {
+            return null;
+        }
+        if (CommonUtils.isNotBlank(device.getDeviceId())) {
+            return "d:" + device.getDeviceId();
+        }
+        if (CommonUtils.isNotBlank(device.getInstallId())) {
+            return "i:" + device.getInstallId();
+        }
+        return null;
+    }
+
     public Map<String, Object> getPoolStatus() {
         Map<String, Object> status = new HashMap<>();
         status.put("enabled", isEnabled());
         status.put("targetSize", getTargetPoolSize());
         status.put("currentSize", devicePool.size());
         status.put("nextIndex", roundRobinIndex.get());
+        int unhealthy = 0;
+        for (DeviceInfo device : devicePool) {
+            String key = healthKey(device);
+            DeviceHealth health = key != null ? healthMap.get(key) : null;
+            if (health != null) {
+                synchronized (health) {
+                    if (health.consecutiveFailures >= UNHEALTHY_FAILURE_THRESHOLD
+                            && health.unhealthySince > 0
+                            && System.currentTimeMillis() - health.unhealthySince < UNHEALTHY_RECOVERY_PROBE_MS) {
+                        unhealthy++;
+                    }
+                }
+            }
+        }
+        status.put("unhealthy", unhealthy);
         status.put("devices", new ArrayList<>(devicePool));
         return status;
     }

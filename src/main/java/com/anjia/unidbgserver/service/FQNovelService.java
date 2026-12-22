@@ -136,6 +136,7 @@ public class FQNovelService {
                             deviceCacheKey,
                             registerKeyService.getKeyRegisterTs(currentDevice),
                             requestedDevice != null);
+                        devicePoolService.recordDeviceFailure(currentDevice);
                         if (requestedDevice != null) {
                             refreshRegisterKeyForFixedDeviceRetry(currentDevice, "illegal_access", attempt, maxAttempts);
                         }
@@ -156,6 +157,7 @@ public class FQNovelService {
                             currentKeyRegisterTs,
                             requestedDevice != null);
 
+                        devicePoolService.recordDeviceFailure(currentDevice);
                         if (requestedDevice != null) {
                             refreshRegisterKeyForFixedDeviceRetry(currentDevice, "invalid_item_payload", attempt, maxAttempts);
                         }
@@ -165,6 +167,7 @@ public class FQNovelService {
                     if (successfulDeviceRef != null) {
                         successfulDeviceRef.set(currentDevice);
                     }
+                    devicePoolService.recordDeviceSuccess(currentDevice);
                     if (riskControlBreaker != null) {
                         riskControlBreaker.onSuccess();
                     }
@@ -180,6 +183,7 @@ public class FQNovelService {
                             registerKeyService.getKeyRegisterTs(currentDevice),
                             requestedDevice != null);
 
+                        devicePoolService.recordDeviceFailure(currentDevice);
                         if (requestedDevice != null) {
                             refreshRegisterKeyForFixedDeviceRetry(currentDevice, "empty_response", attempt, maxAttempts);
                         }
@@ -576,6 +580,7 @@ public class FQNovelService {
                     log.warn("full/v 检测到ILLEGAL_ACCESS，换设备重试 attempt={}/{}, deviceId={}, deviceCacheKey={}, key_register_ts={}",
                         attempt, maxAttempts, currentDevice != null ? currentDevice.getDeviceId() : null,
                         deviceCacheKey, keyRegisterTs);
+                    devicePoolService.recordDeviceFailure(currentDevice);
                     if (requestedDevice != null) {
                         refreshRegisterKeyForFixedDeviceRetry(currentDevice, "full_illegal_access", attempt, maxAttempts);
                     }
@@ -590,6 +595,7 @@ public class FQNovelService {
                     log.warn("full/v 返回无效章节载荷，换设备重试 attempt={}/{}, deviceId={}, deviceCacheKey={}",
                         attempt, maxAttempts, currentDevice != null ? currentDevice.getDeviceId() : null,
                         deviceCacheKey);
+                    devicePoolService.recordDeviceFailure(currentDevice);
                     if (requestedDevice != null) {
                         refreshRegisterKeyForFixedDeviceRetry(currentDevice, "full_invalid_payload", attempt, maxAttempts);
                     }
@@ -599,6 +605,7 @@ public class FQNovelService {
                 if (successfulDeviceRef != null) {
                     successfulDeviceRef.set(currentDevice);
                 }
+                devicePoolService.recordDeviceSuccess(currentDevice);
                 if (riskControlBreaker != null) {
                     riskControlBreaker.onSuccess();
                 }
@@ -611,6 +618,7 @@ public class FQNovelService {
                     log.warn("full/v 空响应，换设备重试 attempt={}/{}, deviceId={}, deviceCacheKey={}, key_register_ts={}",
                         attempt, maxAttempts, currentDevice != null ? currentDevice.getDeviceId() : null,
                         deviceCacheKey, registerKeyService.getKeyRegisterTs(currentDevice));
+                    devicePoolService.recordDeviceFailure(currentDevice);
                     if (requestedDevice != null) {
                         refreshRegisterKeyForFixedDeviceRetry(currentDevice, "full_empty_response", attempt, maxAttempts);
                     }

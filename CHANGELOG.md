@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - `FQNovelService`/`FQSearchService`/`FQCommentService`/`FQDiscoveryService`/`FQRegisterKeyService`：空响应 / ILLEGAL_ACCESS 不再执行「剔除设备+注册新设备」或「清缓存+全池重建+引擎重置」三联恢复（该行为会在风控期注册大量新设备，让封锁持续恶化），改为池内换设备重试；成功响应自动解除熔断
-- `DevicePoolService`：空池首次填充按 150ms 间隔注册；非空池补充/替换受出口风控与注册最小间隔约束，熔断期内 `rebuildPool`/补充设备一律跳过；`device_register` 空响应/风控响应判定为注册失败，连续失败 2 次停止本轮补充
+- `DevicePoolService`：记录每台设备的连续失败（空响应/ILLEGAL_ACCESS），失败一次即标记不健康、`nextDevice()` 优先从健康设备轮询；只有服务有成功请求时才在后台分批替换不健康设备（受注册最小间隔约束、熔断期跳过），10 分钟后允许重新探测；`/api/admin/device-pool` 增加 `unhealthy` 计数。空池首次填充按 150ms 间隔注册；非空池补充/替换受出口风控与注册最小间隔约束，熔断期内 `rebuildPool`/补充设备一律跳过；`device_register` 空响应/风控响应判定为注册失败，连续失败 2 次停止本轮补充
 
 - 书源 `jsLib` 弹窗链路升级：优先调用双参 `showBrowser(url, html)`（MD3/新版弹窗高度跟随 App「段评弹窗高度」设置），不支持时回退四参自定义配置，最后回退 `startBrowser`
 - 书源分类发现页全部支持翻页：exploreUrl 与 4 个分组共 96 个子分类 URL 追加 `offset={{(page-1)*20}}`
