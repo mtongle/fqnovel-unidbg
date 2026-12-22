@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- 出口级风控限流退避（`RiskControlBreaker` + `EgressRiskInterceptor`）：所有上游 HTTP 请求统一经 `RestTemplate` 拦截器过出口闸门——令牌桶全局限流（默认 8 QPS / burst 16，可配），ILLEGAL_ACCESS / HTTP 403/429 / 整轮重试耗尽等硬信号立即进入指数退避冷却（含 0~15% 抖动，默认 10 分钟起、封顶 1 小时），窗口内空响应累计达到阈值（默认 2 次/60 秒）也触发熔断；冷却期全部上游请求快速失败、设备池停止注册/补充/重建（单次空响应即进入降级态暂停设备注册），冷却结束仅放行一个半开探测请求，成功才恢复；解决「IP 被拉黑 → 不断创建新设备 → 风控持续恶化」的雪崩循环；`/api/admin/monitor` 增加 `riskControl` 状态字段
+- 出口级风控限流退避（`RiskControlBreaker` + `EgressRiskInterceptor`）：所有上游 HTTP 请求统一经 `RestTemplate` 拦截器过出口闸门——令牌桶全局限流（默认 4 QPS / burst 8，可配），ILLEGAL_ACCESS / HTTP 403/429 / 整轮重试耗尽等硬信号立即进入指数退避冷却（含 0~15% 抖动，默认首次 2 分钟、封顶 30 分钟），窗口内空响应累计达到阈值（默认 3 次/60 秒）也触发熔断；冷却期全部上游请求快速失败、设备池停止注册/补充/重建（单次空响应即进入降级态暂停设备注册），冷却结束仅放行一个半开探测请求，成功才恢复；解决「IP 被拉黑 → 不断创建新设备 → 风控持续恶化」的雪崩循环；`/api/admin/monitor` 增加 `riskControl` 状态字段
 - 新增上游风控熔断器 `RiskControlBreaker`：连续 ILLEGAL_ACCESS 或整轮设备轮换后仍空响应时进入冷却窗口（默认 10 分钟，指数退避封顶 1 小时），期间请求快速失败并暂停设备注册/整池重建，避免风控窗口内「失败→换设备→注册新设备→再失败」的雪崩循环；窗口过期后首次真实请求作为探测，成功即解除
 
 - 书源新增 MD3 专版 `legado/fqnovel-md3.json`：段落评论数以 HapeLee MD3 版阅读（3.26.20+）的 `dp:` 原生段评气泡渲染（免徽章请求、随主题/气泡包换肤），点击走原生 `showBrowser` 半屏弹窗；`ruleContent.content` 运行时把 PNG 徽章转换为原生气泡并保留原 click（已对真实章节响应验证 66/66 转换）

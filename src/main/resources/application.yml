@@ -11,17 +11,19 @@ application:
     async: true
     # 上游风控熔断：ILLEGAL_ACCESS/整轮空响应后进入冷却，期间快速失败并暂停设备注册（指数退避）
     risk-control:
-      cooldown-ms: 600000
-      max-cooldown-ms: 3600000
+      # 首次冷却 2 分钟，连续触发指数翻倍，封顶 30 分钟（首窗短一点，恢复更快）
+      cooldown-ms: 120000
+      max-cooldown-ms: 1800000
       # 冷却窗口抖动比例（0.15 = 基础上限再叠加 0~15% 随机），避免恢复瞬间集中重试
       jitter-ratio: 0.15
       # 软信号（空响应）阈值：窗口内累计达到阈值才熔断（ILLEGAL_ACCESS/HTTP 403/429 等硬信号立即熔断）
-      soft-failure-threshold: 2
+      soft-failure-threshold: 3
       soft-failure-window-ms: 60000
       # 出口级全局限流（令牌桶）：所有上游请求（含 device_register/registerkey）共用一个桶
-      egress-max-qps: 8
-      egress-burst: 16
-      egress-max-wait-ms: 3000
+      # 4 QPS / burst 8：阅读器并发拉多章时自动排队，避免短时突发把上游风控点燃
+      egress-max-qps: 4
+      egress-burst: 8
+      egress-max-wait-ms: 5000
     # 签名 worker（= IdleFQ 模拟器实例）数量：每个实例约数百 MB 内存，
     # 池大小按「并发签名吞吐」而非 CPU 核数决定，4 个足够（单次签名 ~10-50ms）。
     worker-pool-size: 4
