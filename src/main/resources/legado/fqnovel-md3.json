@@ -26,7 +26,7 @@
             "wordCount": "$.data.wordNumber"
         },
         "ruleContent": {
-            "content": "@js:\n// PNG 评论徽章 → MD3 原生段评气泡（dp: 约定）：免徽章 HTTP 请求、随主题/气泡包换肤；\n// 需要 HapeLee MD3 版阅读 3.26.20+。转换保留原 click（showCmt 半屏弹窗）。\nresult.replace(/<img src='\\/api\\/fqnovel\\/comment-badge\\/(\\d+),(\\{.*?\\})'[^>]*\\/>?/g,function(m,count,opts){var o={};try{o=JSON.parse(opts)}catch(e){return m};return \"<img src='dp:\"+count+\",\"+JSON.stringify({style:'TEXT',type:'fqpl',click:o.click||''})+\"'>\";})",
+            "content": "$.data.txtContent@js:\n// PNG 评论徽章 → MD3 原生段评气泡（dp: 约定）：免徽章 HTTP 请求、随主题/气泡包换肤；\n// 需要 HapeLee MD3 版阅读 3.26.20+。转换保留原 click（showCmt 半屏弹窗）。\nresult.replace(/<img src='\\/api\\/fqnovel\\/comment-badge\\/(\\d+),(\\{.*?\\})'[^>]*\\/>?/g,function(m,count,opts){var o={};try{o=JSON.parse(opts)}catch(e){return m};return \"<img src='dp:\"+count+\",\"+JSON.stringify({style:'TEXT',type:'fqpl',click:o.click||''})+\"'>\";})",
             "title": "$.data.title"
         },
         "ruleExplore": {

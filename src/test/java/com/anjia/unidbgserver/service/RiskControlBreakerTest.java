@@ -144,4 +144,17 @@ class RiskControlBreakerTest {
         assertThrows(RiskControlBreaker.EgressRiskException.class,
                 () -> breaker.acquireEgress("second"), "令牌耗尽且等待超过上限应快速失败");
     }
+
+    @Test
+    void deviceRegistrationCappedPerRollingWindow() {
+        ReflectionTestUtils.setField(breaker, "deviceRegisterMinIntervalMs", 0L);
+        ReflectionTestUtils.setField(breaker, "deviceRegisterWindowMs", 60_000L);
+        ReflectionTestUtils.setField(breaker, "deviceRegisterMaxPerWindow", 3);
+
+        assertTrue(breaker.allowDeviceRegistration());
+        assertTrue(breaker.allowDeviceRegistration());
+        assertTrue(breaker.allowDeviceRegistration());
+        assertFalse(breaker.allowDeviceRegistration(), "窗口内注册额度用完应拦截");
+        assertFalse(breaker.canRegisterDevice(), "预检也不应放行");
+    }
 }

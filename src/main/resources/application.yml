@@ -21,8 +21,11 @@ application:
       egress-max-qps: 4
       egress-burst: 4
       egress-max-wait-ms: 5000
-      # 设备注册最小间隔：失败风暴中避免连续注册新设备把额度打光
-      device-register-min-interval-ms: 2000
+      # 设备注册限速（平衡：不健康设备能尽快换掉，又不把注册额度打光）
+      # 最小间隔 3s；滚动 60s 窗口最多注册 6 台；仅服务健康活跃且最近失败不过量时才替换
+      device-register-min-interval-ms: 3000
+      device-register-window-ms: 60000
+      device-register-max-per-window: 6
     # 签名 worker（= IdleFQ 模拟器实例）数量：每个实例约数百 MB 内存，
     # 池大小按「并发签名吞吐」而非 CPU 核数决定，4 个足够（单次签名 ~10-50ms）。
     worker-pool-size: 4
@@ -51,6 +54,12 @@ fq:
     cookie: store-region=cn-zj; store-region-src=did; install_id=2420480337007787;
     device-pool:
       enabled: true
+      # 不健康设备延迟多久后替换（之后由 2s 维护任务按限速分批换掉）
+      replace-delay-ms: 3000
+      # 最近一次成功请求超过该时长（空闲）则暂停后台替换，不烧注册额度
+      replace-quiet-window-ms: 60000
+      # 最近 60 秒设备失败数达到该值时暂停替换（疑似 IP 级风控波动）
+      replace-max-recent-failures: 5
       size: 5
 spring:
   application:

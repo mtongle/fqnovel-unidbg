@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - `FQNovelService`/`FQSearchService`/`FQCommentService`/`FQDiscoveryService`/`FQRegisterKeyService`：空响应 / ILLEGAL_ACCESS 不再执行「剔除设备+注册新设备」或「清缓存+全池重建+引擎重置」三联恢复（该行为会在风控期注册大量新设备，让封锁持续恶化），改为池内换设备重试；成功响应自动解除熔断
+- 设备池健康维护任务（每 2 秒）：不健康设备满 3 秒即换（不必等下一次用户请求触发）；替换节奏受「注册最小间隔 3s + 滚动 60s 窗口最多 6 台」限速，且仅在服务健康活跃（60 秒内有过成功请求、熔断器未冷却、近 60 秒设备失败 <5 次）时才替换，空闲期不烧注册额度
+- 修复 MD3 书源 `ruleContent.content`：纯 `@js:` 规则在 Legado 里 `result` 是整段响应 JSON（不是 `txtContent`），导致徽章转换不生效、把整段 JSON 当正文返回；改为 `$.data.txtContent@js:...`
 - `DevicePoolService`：记录每台设备的连续失败（空响应/ILLEGAL_ACCESS），失败一次即标记不健康、`nextDevice()` 优先从健康设备轮询；只有服务有成功请求时才在后台分批替换不健康设备（受注册最小间隔约束、熔断期跳过），10 分钟后允许重新探测；`/api/admin/device-pool` 增加 `unhealthy` 计数。空池首次填充按 150ms 间隔注册；非空池补充/替换受出口风控与注册最小间隔约束，熔断期内 `rebuildPool`/补充设备一律跳过；`device_register` 空响应/风控响应判定为注册失败，连续失败 2 次停止本轮补充
 
 - 书源 `jsLib` 弹窗链路升级：优先调用双参 `showBrowser(url, html)`（MD3/新版弹窗高度跟随 App「段评弹窗高度」设置），不支持时回退四参自定义配置，最后回退 `startBrowser`

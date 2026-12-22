@@ -47,6 +47,8 @@ public class RiskControlBreaker {
     private int cascadeLevel = 0;
     private int probeInFlight = 0;
     private long lastDeviceRegisterAt = 0L;
+    /** 滚动窗口内的设备注册时间戳，用于限制每分钟注册总量（避免把注册额度打光） */
+    private final java.util.ArrayDeque<Long> deviceRegisterTimestamps = new java.util.ArrayDeque<>();
 
     /** 令牌桶：所有上游请求共用一个桶 */
     private final Object rateLock = new Object();
@@ -75,9 +77,17 @@ public class RiskControlBreaker {
     @Value("${application.unidbg.risk-control.egress-max-wait-ms:5000}")
     private long egressMaxWaitMs = 5_000L;
 
-    /** 设备注册最小间隔：失败风暴中避免连续注册新设备把额度打光 */
-    @Value("${application.unidbg.risk-control.device-register-min-interval-ms:2000}")
-    private long deviceRegisterMinIntervalMs = 2_000L;
+    /** 设备注册最小间隔：避免连续注册新设备把额度打光（与设备池健康度之间的平衡点） */
+    @Value("${application.unidbg.risk-control.device-register-min-interval-ms:3000}")
+    private long deviceRegisterMinIntervalMs = 3_000L;
+
+    /** 设备注册滚动窗口时长（毫秒） */
+    @Value("${application.unidbg.risk-control.device-register-window-ms:60000}")
+    private long deviceRegisterWindowMs = 60_000L;
+
+    /** 滚动窗口内最多注册设备数（<=0 不限） */
+    @Value("${application.unidbg.risk-control.device-register-max-per-window:6}")
+    private int deviceRegisterMaxPerWindow = 6;
 
     /** 熔断是否生效中（冷却期内为 true；半开探测期为 false） */
     public boolean isOpen() {
@@ -187,29 +197,61 @@ public class RiskControlBreaker {
     }
 
     /**
-     * 设备注册闸门：出口熔断/半开探测期间禁止注册；正常状态下按最小间隔限流。
+     * 预检设备注册闸门（不消耗名额）：出口熔断/半开探测期间、最小间隔未到、或滚动窗口额度已用完时返回 false。
+     */
+    public boolean canRegisterDevice() {
+        synchronized (stateLock) {
+            return deviceRegisterGatePasses(System.currentTimeMillis());
+        }
+    }
+
+    /**
+     * 设备注册闸门：出口熔断/半开探测期间禁止注册；正常状态下按最小间隔 + 滚动窗口总量限流。
      *
      * @return true 表示本次注册已获准（并已记录注册时间）
      */
     public boolean allowDeviceRegistration() {
         synchronized (stateLock) {
-            if (state != State.CLOSED) {
-                return false;
-            }
             long now = System.currentTimeMillis();
-            if (deviceRegisterMinIntervalMs > 0 && lastDeviceRegisterAt > 0
-                    && now - lastDeviceRegisterAt < deviceRegisterMinIntervalMs) {
+            if (!deviceRegisterGatePasses(now)) {
                 return false;
             }
-            lastDeviceRegisterAt = now;
+            recordDeviceRegistrationLocked(now);
             return true;
         }
     }
 
-    /** 记录一次设备注册尝试（调用方已自行完成闸门判断时使用） */
+    /** 记录一次设备注册尝试（调用方已自行完成闸门判断时使用，同样计入窗口额度） */
     public void markDeviceRegistrationAttempt() {
         synchronized (stateLock) {
-            lastDeviceRegisterAt = System.currentTimeMillis();
+            recordDeviceRegistrationLocked(System.currentTimeMillis());
+        }
+    }
+
+    private boolean deviceRegisterGatePasses(long now) {
+        if (state != State.CLOSED) {
+            return false;
+        }
+        if (deviceRegisterMinIntervalMs > 0 && lastDeviceRegisterAt > 0
+                && now - lastDeviceRegisterAt < deviceRegisterMinIntervalMs) {
+            return false;
+        }
+        if (deviceRegisterMaxPerWindow > 0) {
+            while (!deviceRegisterTimestamps.isEmpty()
+                    && now - deviceRegisterTimestamps.peekFirst() >= deviceRegisterWindowMs) {
+                deviceRegisterTimestamps.pollFirst();
+            }
+            if (deviceRegisterTimestamps.size() >= deviceRegisterMaxPerWindow) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void recordDeviceRegistrationLocked(long now) {
+        lastDeviceRegisterAt = now;
+        if (deviceRegisterMaxPerWindow > 0) {
+            deviceRegisterTimestamps.addLast(now);
         }
     }
 
@@ -225,6 +267,8 @@ public class RiskControlBreaker {
             status.put("egressMaxQps", egressMaxQps);
             status.put("egressBurst", egressBurst);
             status.put("deviceRegisterMinIntervalMs", deviceRegisterMinIntervalMs);
+            status.put("deviceRegisterMaxPerWindow", deviceRegisterMaxPerWindow);
+            status.put("deviceRegisterWindowMs", deviceRegisterWindowMs);
             return status;
         }
     }

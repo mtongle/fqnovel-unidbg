@@ -48,8 +48,15 @@ public class DevicePoolService {
 
     /** 失败达到该次数即标记为不健康：实测被风控设备会稳定失败，一次即绕开 */
     private static final int UNHEALTHY_FAILURE_THRESHOLD = 1;
-    /** 不健康超过该时长后移除并注册替换设备 */
-    private static final long UNHEALTHY_REPLACE_DELAY_MS = 30_000L;
+    /** 不健康超过该时长后移除并注册替换设备（之后由维护任务按限流节奏分批替换） */
+    @org.springframework.beans.factory.annotation.Value("${fq.api.device-pool.replace-delay-ms:3000}")
+    private long unhealthyReplaceDelayMs = 3_000L;
+    /** 最近一次成功请求距今超过该时长时，暂停后台替换（空闲期不烧注册额度） */
+    @org.springframework.beans.factory.annotation.Value("${fq.api.device-pool.replace-quiet-window-ms:60000}")
+    private long replaceQuietWindowMs = 60_000L;
+    /** 最近 60 秒设备失败次数达到该值时暂停替换（像 IP 级风控波动，先观望） */
+    @org.springframework.beans.factory.annotation.Value("${fq.api.device-pool.replace-max-recent-failures:5}")
+    private int replaceMaxRecentFailures = 5;
     /** 不健康设备在该时长后允许被重新探测（上游风控窗口可能已过） */
     private static final long UNHEALTHY_RECOVERY_PROBE_MS = 10 * 60_000L;
 
@@ -63,18 +70,11 @@ public class DevicePoolService {
     private static final long REPLENISH_COOLDOWN_MS = 5_000L;
     private volatile long lastReplenishAttemptMs = 0L;
 
-    /** 异步替换不健康设备：不能阻塞用户请求的响应线程 */
-    private final java.util.concurrent.ExecutorService pruneExecutor =
-            java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
-                Thread t = new Thread(r, "device-prune");
-                t.setDaemon(true);
-                return t;
-            });
-
-    @javax.annotation.PreDestroy
-    public void shutdownPruneExecutor() {
-        pruneExecutor.shutdownNow();
-    }
+    /** 最近一次上游请求成功的时间；用于判断服务整体是否健康（决定是否允许后台替换设备） */
+    private volatile long lastUpstreamSuccessAt = 0L;
+    /** 最近 60 秒的设备级失败时间戳（判定是否处于风控波动期） */
+    private final java.util.concurrent.ConcurrentLinkedDeque<Long> recentFailureTimes =
+            new java.util.concurrent.ConcurrentLinkedDeque<>();
 
     /**
      * 最近一次调用 nextDevice() 返回的设备
@@ -261,9 +261,12 @@ public class DevicePoolService {
         if (key == null) {
             return;
         }
+        long now = System.currentTimeMillis();
+        recentFailureTimes.addLast(now);
+        trimRecentFailures(now);
         DeviceHealth health = healthMap.computeIfAbsent(key, k -> new DeviceHealth());
         synchronized (health) {
-            health.lastFailureAt = System.currentTimeMillis();
+            health.lastFailureAt = now;
             if (health.consecutiveFailures < Integer.MAX_VALUE) {
                 health.consecutiveFailures++;
             }
@@ -293,45 +296,69 @@ public class DevicePoolService {
                 }
             }
         }
-        pruneExecutor.execute(() -> {
-            try {
-                pruneOneUnhealthyDevice();
-            } catch (Exception e) {
-                log.warn("替换不健康设备失败", e);
-            }
-        });
+        lastUpstreamSuccessAt = System.currentTimeMillis();
     }
 
-    private void pruneOneUnhealthyDevice() {
-        if (!isEnabled() || devicePool.isEmpty()) {
-            return;
+    /**
+     * 设备池健康维护（每 2 秒一次）：把标记为不健康的设备分批换掉，
+     * 在「保持设备池健康」与「设备注册频率/额度」之间取平衡：
+     *  - 只在服务确实健康活跃时换（最近 60 秒内有成功请求、熔断器未冷却）；
+     *  - 最近 60 秒失败设备过多（≥5）说明可能是 IP 级风控波动，先观望不换；
+     *  - 每次至多换 1 台，且受注册最小间隔（3s）与滚动窗口额度（6 台/分钟）限制；
+     *  - 不健康满 replace-delay-ms（默认 3s）就换，不必等用户再发请求触发。
+     */
+    @org.springframework.scheduling.annotation.Scheduled(fixedDelay = 2_000L)
+    public void maintainPoolHealth() {
+        try {
+            if (!isEnabled() || devicePool.isEmpty()) {
+                return;
+            }
+            long now = System.currentTimeMillis();
+            if (lastUpstreamSuccessAt == 0L || now - lastUpstreamSuccessAt > replaceQuietWindowMs) {
+                return;
+            }
+            if (riskControlBreaker != null && !riskControlBreaker.canRegisterDevice()) {
+                return;
+            }
+            trimRecentFailures(now);
+            if (recentFailureTimes.size() >= replaceMaxRecentFailures) {
+                return;
+            }
+            DeviceInfo candidate = null;
+            for (DeviceInfo device : devicePool) {
+                if (device == null) {
+                    continue;
+                }
+                DeviceHealth health = healthMap.get(healthKey(device));
+                if (health == null) {
+                    continue;
+                }
+                long unhealthySince;
+                synchronized (health) {
+                    unhealthySince = health.unhealthySince;
+                }
+                if (unhealthySince > 0 && now - unhealthySince >= unhealthyReplaceDelayMs) {
+                    candidate = device;
+                    break;
+                }
+            }
+            if (candidate == null) {
+                return;
+            }
+            removeAndReplenish(candidate, "不健康设备替换");
+        } catch (Exception e) {
+            log.warn("设备池健康维护任务异常", e);
         }
-        long now = System.currentTimeMillis();
-        DeviceInfo candidate = null;
-        for (DeviceInfo device : devicePool) {
-            if (device == null) {
-                continue;
-            }
-            DeviceHealth health = healthMap.get(healthKey(device));
-            if (health == null) {
-                continue;
-            }
-            long unhealthySince;
-            synchronized (health) {
-                unhealthySince = health.unhealthySince;
-            }
-            if (unhealthySince > 0 && now - unhealthySince >= UNHEALTHY_REPLACE_DELAY_MS) {
-                candidate = device;
+    }
+
+    private void trimRecentFailures(long now) {
+        while (true) {
+            Long oldest = recentFailureTimes.peekFirst();
+            if (oldest == null || now - oldest < 60_000L) {
                 break;
             }
+            recentFailureTimes.pollFirst();
         }
-        if (candidate == null) {
-            return;
-        }
-        if (riskControlBreaker != null && riskControlBreaker.isOpen()) {
-            return;
-        }
-        removeAndReplenish(candidate, "不健康设备延迟替换");
     }
 
     private boolean isHealthy(DeviceInfo device) {
@@ -471,6 +498,9 @@ public class DevicePoolService {
                 }
             }
             if (initialFill) {
+                if (deviceInfo != null && riskControlBreaker != null) {
+                    riskControlBreaker.markDeviceRegistrationAttempt();
+                }
                 try {
                     Thread.sleep(150L);
                 } catch (InterruptedException e) {
