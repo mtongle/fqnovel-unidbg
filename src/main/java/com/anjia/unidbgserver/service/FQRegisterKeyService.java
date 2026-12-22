@@ -231,21 +231,11 @@ public class FQRegisterKeyService {
             } catch (Exception e) {
                 lastException = e;
                 if (isEmptyResponseError(e)) {
-                    log.warn("registerkey接口空响应，attempt={}/{}, deviceId={}, deviceCacheKey={}",
+                    log.warn("registerkey接口空响应，换设备重试 attempt={}/{}, deviceId={}, deviceCacheKey={}",
                         attempt,
                         maxAttempts,
                         safeDeviceId(currentDevice),
                         buildDeviceCacheKey(currentDevice));
-
-                    boolean breakerOpened = riskControlBreaker != null
-                            && riskControlBreaker.recordEmptyResponse("registerkey");
-                    if (breakerOpened) {
-                        throw new RuntimeException("上游风控(空响应)，已进入出口熔断冷却，暂停刷新 registerkey");
-                    }
-
-                    if (fixedDevice == null) {
-                        devicePoolService.removeAndReplenish(currentDevice, "registerkey empty response");
-                    }
                     continue;
                 }
                 throw e;

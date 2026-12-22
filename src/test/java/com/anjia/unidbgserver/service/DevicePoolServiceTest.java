@@ -138,20 +138,4 @@ class DevicePoolServiceTest {
         assertEquals(1, pool().size());
         assertEquals("ok", pool().get(0).getDeviceId());
     }
-
-    @Test
-    void removeAndReplenishSkipsRegistrationWhenSoftDegraded() {
-        RiskControlBreaker breaker = new RiskControlBreaker();
-        ReflectionTestUtils.setField(service, "riskControlBreaker", breaker);
-        pool().add(DeviceInfo.builder().deviceId("bad").build());
-        pool().add(DeviceInfo.builder().deviceId("ok").build());
-
-        // 单次空响应：未熔断，但已进入降级态 → 同样不再注册新设备
-        breaker.recordEmptyResponse("test empty");
-        service.removeAndReplenish(pool().get(0), "degraded test");
-
-        assertEquals(1, pool().size());
-        assertEquals("ok", pool().get(0).getDeviceId());
-        verify(deviceGeneratorService, never()).generateDeviceInfo(org.mockito.ArgumentMatchers.any());
-    }
 }

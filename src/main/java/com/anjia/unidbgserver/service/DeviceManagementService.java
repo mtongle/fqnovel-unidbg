@@ -38,6 +38,9 @@ public class DeviceManagementService {
     private DevicePoolService devicePoolService;
 
     @Autowired
+    private RiskControlBreaker riskControlBreaker;
+
+    @Autowired
     private ConfigManagementService configManagementService;
 
     @Value("${spring.config.location:classpath:application.yml}")
@@ -80,6 +83,10 @@ public class DeviceManagementService {
                     : DeviceRegisterRequest.builder().build();
 
                 log.info("开始注册设备 - 品牌: {}, 型号: {}", safeRequest.getDeviceBrand(), safeRequest.getDeviceType());
+
+                if (riskControlBreaker != null && !riskControlBreaker.allowDeviceRegistration()) {
+                    return DeviceRegisterResponse.error("出口风控冷却/设备注册限流中，暂不注册新设备");
+                }
 
                 DeviceInfo deviceInfo = deviceGeneratorService.generateDeviceInfo(safeRequest);
                 if (deviceInfo == null) {

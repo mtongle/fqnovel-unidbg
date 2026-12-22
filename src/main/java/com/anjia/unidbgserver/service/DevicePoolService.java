@@ -180,6 +180,10 @@ public class DevicePoolService {
                 log.info("设备池已满 ({}), 跳过添加", devicePool.size());
                 return false;
             }
+            if (riskControlBreaker != null && !riskControlBreaker.allowDeviceRegistration()) {
+                log.warn("设备注册被出口风控/注册限流拦截，跳过添加");
+                return false;
+            }
             DeviceInfo deviceInfo = createAndRegisterDevice();
             if (deviceInfo != null) {
                 devicePool.add(deviceInfo);
@@ -241,13 +245,6 @@ public class DevicePoolService {
             return;
         }
 
-        // 出口风控闸门：熔断/半开探测/刚出现空响应期间禁止注册新设备
-        if (riskControlBreaker != null && !riskControlBreaker.canRegisterDevice()) {
-            log.warn("[风控熔断] 出口冷却/降级中（state={}，剩余 {}s），暂停补充设备",
-                    riskControlBreaker.getStatus().get("state"), riskControlBreaker.remainingMs() / 1000);
-            return;
-        }
-
         // 所有补充路径（启动/剔除/手动添加/热路径）统一记录尝试时间，避免重复触发慢速注册
         lastReplenishAttemptMs = System.currentTimeMillis();
 
@@ -255,10 +252,13 @@ public class DevicePoolService {
         int attempts = 0;
         int maxAttempts = Math.max(target * 4, 8);
         int consecutiveFailures = 0;
+        // 空池首次填充（启动/整池重建）：允许连续注册，但每次间隔 150ms 避免瞬时突发；
+        // 非空池的补充/替换按出口风控闸门的最小注册间隔限流，失败风暴中不会连续烧注册额度。
+        boolean initialFill = devicePool.isEmpty();
 
         while (devicePool.size() < target && attempts < maxAttempts) {
-            if (riskControlBreaker != null && !riskControlBreaker.canRegisterDevice()) {
-                log.warn("[风控熔断] 设备注册闸门关闭，提前结束本轮补充（current={}, target={}）",
+            if (!initialFill && riskControlBreaker != null && !riskControlBreaker.allowDeviceRegistration()) {
+                log.warn("[风控熔断] 设备注册闸门关闭/限流中，提前结束本轮补充（current={}, target={}）",
                         devicePool.size(), target);
                 break;
             }
@@ -275,6 +275,14 @@ public class DevicePoolService {
                     break;
                 }
             }
+            if (initialFill) {
+                try {
+                    Thread.sleep(150L);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
         }
 
         if (devicePool.size() < target) {
@@ -283,9 +291,6 @@ public class DevicePoolService {
     }
 
     private DeviceInfo createAndRegisterDevice() {
-        if (riskControlBreaker != null && !riskControlBreaker.canRegisterDevice()) {
-            return null;
-        }
         DeviceRegisterRequest request = DeviceRegisterRequest.builder()
             .useRealAlgorithm(true)
             .useRealBrand(true)

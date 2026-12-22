@@ -8,15 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- 出口级风控限流退避（`RiskControlBreaker` + `EgressRiskInterceptor`）：所有上游 HTTP 请求统一经 `RestTemplate` 拦截器过出口闸门——令牌桶全局限流（默认 4 QPS / burst 8，可配），ILLEGAL_ACCESS / HTTP 403/429 / 整轮重试耗尽等硬信号立即进入指数退避冷却（含 0~15% 抖动，默认首次 2 分钟、封顶 30 分钟），窗口内空响应累计达到阈值（默认 3 次/60 秒）也触发熔断；冷却期全部上游请求快速失败、设备池停止注册/补充/重建（单次空响应即进入降级态暂停设备注册），冷却结束仅放行一个半开探测请求，成功才恢复；解决「IP 被拉黑 → 不断创建新设备 → 风控持续恶化」的雪崩循环；`/api/admin/monitor` 增加 `riskControl` 状态字段
-- 新增上游风控熔断器 `RiskControlBreaker`：连续 ILLEGAL_ACCESS 或整轮设备轮换后仍空响应时进入冷却窗口（默认 10 分钟，指数退避封顶 1 小时），期间请求快速失败并暂停设备注册/整池重建，避免风控窗口内「失败→换设备→注册新设备→再失败」的雪崩循环；窗口过期后首次真实请求作为探测，成功即解除
-
-- 书源新增 MD3 专版 `legado/fqnovel-md3.json`：段落评论数以 HapeLee MD3 版阅读（3.26.20+）的 `dp:` 原生段评气泡渲染（免徽章请求、随主题/气泡包换肤），点击走原生 `showBrowser` 半屏弹窗；`ruleContent.content` 运行时把 PNG 徽章转换为原生气泡并保留原 click（已对真实章节响应验证 66/66 转换）
+- 出口级风控限流退避（`RiskControlBreaker` + `EgressRiskInterceptor`）：所有上游 HTTP 请求统一经 `RestTemplate` 拦截器过出口闸门——令牌桶全局限流（默认 4 QPS / burst 4，可配）；**一轮设备重试全部失败**或上游 HTTP 403/429 时打开冷却窗口（指数退避 + 0~15% 抖动，默认首次 1 分钟、封顶 10 分钟），冷却期全部上游请求快速失败、设备池停止注册/补充/重建，冷却结束仅放行一个半开探测请求，成功才恢复；设备注册单独限流（默认最小间隔 2 秒）；`/api/admin/monitor` 增加 `riskControl` 状态字段
+- 单设备风控拒绝的静默重试：正文/搜索/目录/段评/registerkey 遇到空响应或 ILLEGAL_ACCESS 时只换设备池下一台重试（不剔除设备、不注册新设备、不触发全局熔断），重试预算封顶 12 次；只有整轮耗尽才视为出口 IP 级封禁并进入退避
 
 ### Changed
-- `FQNovelService`/`FQSearchService`/`FQCommentService`/`FQDiscoveryService`/`FQRegisterKeyService`：空响应与 ILLEGAL_ACCESS 统一上报出口风控闸门；`device_register` 空响应/风控响应判定为注册失败，注册连续失败 2 次即停止本轮补充
-- `FQNovelService`/`FQSearchService`：ILLEGAL_ACCESS 达到阈值不再执行「清缓存+全池重建+引擎重置」三联恢复（该行为会在风控期注册大量新设备），改为熔断快速失败；成功响应自动解除熔断
-- `DevicePoolService`：熔断/降级期内 `rebuildPool`/补充设备一律跳过
+- `FQNovelService`/`FQSearchService`/`FQCommentService`/`FQDiscoveryService`/`FQRegisterKeyService`：空响应 / ILLEGAL_ACCESS 不再执行「剔除设备+注册新设备」或「清缓存+全池重建+引擎重置」三联恢复（该行为会在风控期注册大量新设备，让封锁持续恶化），改为池内换设备重试；成功响应自动解除熔断
+- `DevicePoolService`：空池首次填充按 150ms 间隔注册；非空池补充/替换受出口风控与注册最小间隔约束，熔断期内 `rebuildPool`/补充设备一律跳过；`device_register` 空响应/风控响应判定为注册失败，连续失败 2 次停止本轮补充
 
 - 书源 `jsLib` 弹窗链路升级：优先调用双参 `showBrowser(url, html)`（MD3/新版弹窗高度跟随 App「段评弹窗高度」设置），不支持时回退四参自定义配置，最后回退 `startBrowser`
 - 书源分类发现页全部支持翻页：exploreUrl 与 4 个分组共 96 个子分类 URL 追加 `offset={{(page-1)*20}}`

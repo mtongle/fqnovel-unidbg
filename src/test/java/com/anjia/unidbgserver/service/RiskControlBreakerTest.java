@@ -19,11 +19,10 @@ class RiskControlBreakerTest {
         ReflectionTestUtils.setField(breaker, "cooldownMs", 200L);
         ReflectionTestUtils.setField(breaker, "maxCooldownMs", 600L);
         ReflectionTestUtils.setField(breaker, "jitterRatio", 0.0);
-        ReflectionTestUtils.setField(breaker, "softFailureThreshold", 2);
-        ReflectionTestUtils.setField(breaker, "softFailureWindowMs", 60_000L);
         ReflectionTestUtils.setField(breaker, "egressMaxQps", 0.0);
         ReflectionTestUtils.setField(breaker, "egressBurst", 16.0);
         ReflectionTestUtils.setField(breaker, "egressMaxWaitMs", 100L);
+        ReflectionTestUtils.setField(breaker, "deviceRegisterMinIntervalMs", 0L);
     }
 
     @Test
@@ -93,24 +92,18 @@ class RiskControlBreakerTest {
     }
 
     @Test
-    void softFailuresOpenBreakerAfterThreshold() {
-        assertFalse(breaker.recordEmptyResponse("empty-1"));
-        assertTrue(breaker.isDegraded(), "单次空响应后应进入降级态（暂停设备注册）");
-        assertFalse(breaker.isOpen());
+    void deviceRegistrationRateLimitedByMinInterval() {
+        ReflectionTestUtils.setField(breaker, "deviceRegisterMinIntervalMs", 200L);
 
-        assertTrue(breaker.recordEmptyResponse("empty-2"));
-        assertTrue(breaker.isOpen(), "窗口内空响应达到阈值应打开熔断");
+        assertTrue(breaker.allowDeviceRegistration(), "首次注册应放行");
+        assertFalse(breaker.allowDeviceRegistration(), "最小间隔内的连续注册应被拦截");
     }
 
     @Test
-    void successClearsSoftFailureDegradedState() {
-        assertFalse(breaker.recordEmptyResponse("empty-1"));
-        assertTrue(breaker.isDegraded());
-        assertFalse(breaker.canRegisterDevice(), "降级态应禁止设备注册");
-
-        breaker.onSuccess();
-        assertFalse(breaker.isDegraded());
-        assertTrue(breaker.canRegisterDevice());
+    void deviceRegistrationBlockedWhileBreakerOpen() {
+        assertTrue(breaker.allowDeviceRegistration());
+        breaker.onRiskSignal("test");
+        assertFalse(breaker.allowDeviceRegistration(), "熔断期内禁止注册新设备");
     }
 
     @Test
@@ -150,12 +143,5 @@ class RiskControlBreakerTest {
         assertFalse(breaker.acquireEgress("first"));
         assertThrows(RiskControlBreaker.EgressRiskException.class,
                 () -> breaker.acquireEgress("second"), "令牌耗尽且等待超过上限应快速失败");
-    }
-
-    @Test
-    void deviceRegistrationBlockedWhileBreakerOpen() {
-        assertTrue(breaker.canRegisterDevice());
-        breaker.onRiskSignal("test");
-        assertFalse(breaker.canRegisterDevice());
     }
 }

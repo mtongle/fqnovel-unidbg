@@ -55,8 +55,6 @@ public class FQNovelService {
     @Resource
     private RiskControlBreaker riskControlBreaker;
 
-    private static final int ILLEGAL_ACCESS_RECOVERY_THRESHOLD = 2;
-
     private final RestTemplate restTemplate;
     private final ObjectMapper objectMapper;
 
@@ -98,7 +96,6 @@ public class FQNovelService {
                         + (riskControlBreaker.remainingMs() / 1000) + " 秒（熔断保护，暂不重试设备）");
             }
             int maxAttempts = resolveMaxAttempts(requestedDevice);
-            int consecutiveIllegalAccessCount = 0;
             for (int attempt = 1; attempt <= maxAttempts; attempt++) {
                 DeviceInfo currentDevice = requestedDevice != null ? requestedDevice : devicePoolService.nextDevice();
                 String deviceCacheKey = FQRegisterKeyService.buildDeviceCacheKey(currentDevice);
@@ -131,22 +128,19 @@ public class FQNovelService {
                         throw new RuntimeException("EMPTY_RESPONSE");
                     }
 
-                    int illegalAccessState = handleIllegalAccessRecoveryIfNeeded(
-                        responseBody,
-                        currentDevice,
-                        requestedDevice,
-                        attempt,
-                        maxAttempts,
-                        consecutiveIllegalAccessCount
-                    );
-                    if (illegalAccessState == RiskControlBreaker.ABORT_NOW) {
-                        return FQNovelResponse.error("批量获取章节内容失败: 上游风控(ILLEGAL_ACCESS)，已进入熔断冷却，请稍后重试");
-                    }
-                    if (illegalAccessState >= 0) {
-                        consecutiveIllegalAccessCount = illegalAccessState;
+                    if (isIllegalAccessResponse(responseBody)) {
+                        log.warn("检测到ILLEGAL_ACCESS，换设备重试 attempt={}/{}, deviceId={}, deviceCacheKey={}, key_register_ts={}, fixedDevice={}",
+                            attempt,
+                            maxAttempts,
+                            currentDevice != null ? currentDevice.getDeviceId() : null,
+                            deviceCacheKey,
+                            registerKeyService.getKeyRegisterTs(currentDevice),
+                            requestedDevice != null);
+                        if (requestedDevice != null) {
+                            refreshRegisterKeyForFixedDeviceRetry(currentDevice, "illegal_access", attempt, maxAttempts);
+                        }
                         continue;
                     }
-                    consecutiveIllegalAccessCount = 0;
 
                     FQBatchFullResponse batchResponse = objectMapper.readValue(responseBody, FQBatchFullResponse.class);
 
@@ -164,8 +158,6 @@ public class FQNovelService {
 
                         if (requestedDevice != null) {
                             refreshRegisterKeyForFixedDeviceRetry(currentDevice, "invalid_item_payload", attempt, maxAttempts);
-                        } else {
-                            devicePoolService.removeAndReplenish(currentDevice, "batch_full invalid item payload");
                         }
                         continue;
                     }
@@ -179,9 +171,8 @@ public class FQNovelService {
                     return FQNovelResponse.success(batchResponse);
                 } catch (Exception e) {
                     String message = e.getMessage() != null ? e.getMessage() : "";
-                    consecutiveIllegalAccessCount = 0;
                     if (isEmptyResponseError(e)) {
-                        log.warn("检测到空响应，attempt={}/{}, deviceId={}, deviceCacheKey={}, key_register_ts={}, fixedDevice={}",
+                        log.warn("检测到空响应，换设备重试 attempt={}/{}, deviceId={}, deviceCacheKey={}, key_register_ts={}, fixedDevice={}",
                             attempt,
                             maxAttempts,
                             currentDevice != null ? currentDevice.getDeviceId() : null,
@@ -189,16 +180,8 @@ public class FQNovelService {
                             registerKeyService.getKeyRegisterTs(currentDevice),
                             requestedDevice != null);
 
-                        boolean breakerOpened = riskControlBreaker != null
-                                && riskControlBreaker.recordEmptyResponse("batch_full");
-                        if (breakerOpened) {
-                            return FQNovelResponse.error("批量获取章节内容失败: 上游风控(空响应)，已进入出口熔断冷却，请稍后重试");
-                        }
-
                         if (requestedDevice != null) {
                             refreshRegisterKeyForFixedDeviceRetry(currentDevice, "empty_response", attempt, maxAttempts);
-                        } else {
-                            devicePoolService.removeAndReplenish(currentDevice, "batch_full empty response");
                         }
                         continue;
                     }
@@ -253,52 +236,6 @@ public class FQNovelService {
 
     private boolean isEmptyResponseError(Exception e) {
         return CommonUtils.isEmptyResponseError(e);
-    }
-
-    private int handleIllegalAccessRecoveryIfNeeded(
-            String responseBody,
-            DeviceInfo currentDevice,
-            DeviceInfo requestedDevice,
-            int attempt,
-            int maxAttempts,
-            int consecutiveIllegalAccessCount) {
-        if (!isIllegalAccessResponse(responseBody)) {
-            return -1;
-        }
-
-        return onIllegalAccessDetected(currentDevice, requestedDevice, attempt, maxAttempts, consecutiveIllegalAccessCount);
-    }
-
-    private int onIllegalAccessDetected(
-            DeviceInfo currentDevice,
-            DeviceInfo requestedDevice,
-            int attempt,
-            int maxAttempts,
-            int consecutiveIllegalAccessCount) {
-        int nextCount = consecutiveIllegalAccessCount + 1;
-        String deviceCacheKey = FQRegisterKeyService.buildDeviceCacheKey(currentDevice);
-
-        log.warn("检测到ILLEGAL_ACCESS，attempt={}/{}, consecutiveCount={}, threshold={}, deviceId={}, deviceCacheKey={}, key_register_ts={}, fixedDevice={}",
-            attempt,
-            maxAttempts,
-            nextCount,
-            ILLEGAL_ACCESS_RECOVERY_THRESHOLD,
-            currentDevice != null ? currentDevice.getDeviceId() : null,
-            deviceCacheKey,
-            registerKeyService.getKeyRegisterTs(currentDevice),
-            requestedDevice != null);
-
-        if (nextCount < ILLEGAL_ACCESS_RECOVERY_THRESHOLD) {
-            return nextCount;
-        }
-
-        // 达到阈值：连续多次 ILLEGAL_ACCESS 说明上游对当前设备/签名集体拒绝，
-        // 属于风控窗口而非单设备故障。立即熔断并快速失败，
-        // 不再重建设备池（那会在风控窗口内注册大量新设备，让封锁持续恶化）。
-        if (riskControlBreaker != null) {
-            riskControlBreaker.onRiskSignal("batch ILLEGAL_ACCESS x" + nextCount);
-        }
-        return RiskControlBreaker.ABORT_NOW;
     }
 
     private boolean isIllegalAccessResponse(String responseBody) {
@@ -951,7 +888,9 @@ public class FQNovelService {
     }
 
     private int resolveMaxAttempts(DeviceInfo requestedDevice) {
-        return requestedDevice != null ? 2 : Math.max(2, devicePoolService.getTargetPoolSize() + 1);
+        // 上限 12：设备池轮询重试足够覆盖单设备风控拒绝，又不会在出口 IP 被 ban 时
+        // 把一轮请求放大成几十次上游调用（真封禁交给一轮耗尽后的出口熔断退避）。
+        return Math.min(requestedDevice != null ? 2 : Math.max(2, devicePoolService.getTargetPoolSize() + 1), 12);
     }
 
     private DeviceInfo resolveRequestDevice(String requestDeviceId, String scene) {

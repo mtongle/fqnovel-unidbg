@@ -165,10 +165,10 @@ public class FQCommentService {
 
                 JsonNode jsonResponse = objectMapper.readTree(responseBody);
                 if (isIllegalAccessResponse(responseBody)) {
-                    if (riskControlBreaker != null) {
-                        riskControlBreaker.onRiskSignal(apiLabel + " ILLEGAL_ACCESS");
-                    }
-                    return FQNovelResponse.error("获取" + apiLabel + "失败: 上游风控(ILLEGAL_ACCESS)，已进入出口熔断冷却");
+                    log.warn("{}接口返回ILLEGAL_ACCESS，换设备重试。attempt={}/{}, deviceId={}",
+                        apiLabel, attempt, maxAttempts,
+                        currentDevice != null ? currentDevice.getDeviceId() : null);
+                    continue;
                 }
                 if (riskControlBreaker != null) {
                     riskControlBreaker.onSuccess();
@@ -176,15 +176,9 @@ public class FQCommentService {
                 return FQNovelResponse.success(jsonResponse);
             } catch (Exception e) {
                 if (isEmptyResponseError(e)) {
-                    log.warn("{}接口空响应，剔除并补充设备后重试。attempt={}/{}, deviceId={}",
+                    log.warn("{}接口空响应，换设备重试。attempt={}/{}, deviceId={}",
                         apiLabel, attempt, maxAttempts,
                         currentDevice != null ? currentDevice.getDeviceId() : null);
-                    boolean breakerOpened = riskControlBreaker != null
-                            && riskControlBreaker.recordEmptyResponse(apiLabel);
-                    if (breakerOpened) {
-                        return FQNovelResponse.error("获取" + apiLabel + "失败: 上游风控(空响应)，已进入出口熔断冷却，请稍后重试");
-                    }
-                    devicePoolService.removeAndReplenish(currentDevice, apiLabel + " empty response");
                     continue;
                 }
                 log.error("获取{}失败 - id: {}, attempt={}", apiLabel, businessId, attempt, e);

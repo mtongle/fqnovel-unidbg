@@ -101,13 +101,7 @@ public class FQDiscoveryService {
                     return FQNovelResponse.success(result);
                 } catch (Exception e) {
                     if (isEmptyResponseError(e)) {
-                        log.warn("分类发现页接口空响应，重试 attempt={}/{}", attempt, maxAttempts);
-                        boolean breakerOpened = riskControlBreaker != null
-                                && riskControlBreaker.recordEmptyResponse("category_front");
-                        if (breakerOpened) {
-                            return FQNovelResponse.error("获取分类发现页失败: 上游风控(空响应)，已进入出口熔断冷却，请稍后重试");
-                        }
-                        devicePoolService.removeAndReplenish(currentDevice, "category_front empty");
+                        log.warn("分类发现页接口空响应，换设备重试 attempt={}/{}", attempt, maxAttempts);
                         continue;
                     }
                     log.error("获取分类发现页失败", e);
@@ -162,14 +156,8 @@ public class FQDiscoveryService {
                     return FQNovelResponse.success(result);
                 } catch (Exception e) {
                     if (isEmptyResponseError(e)) {
-                        log.warn("分类落地页接口空响应，重试 attempt={}/{}, categoryId={}",
+                        log.warn("分类落地页接口空响应，换设备重试 attempt={}/{}, categoryId={}",
                                 attempt, maxAttempts, categoryId);
-                        boolean breakerOpened = riskControlBreaker != null
-                                && riskControlBreaker.recordEmptyResponse("category_landing");
-                        if (breakerOpened) {
-                            return FQNovelResponse.error("获取分类书籍列表失败: 上游风控(空响应)，已进入出口熔断冷却，请稍后重试");
-                        }
-                        devicePoolService.removeAndReplenish(currentDevice, "category_landing empty");
                         continue;
                     }
                     log.error("获取分类落地页失败 - categoryId: {}", categoryId, e);
@@ -236,13 +224,7 @@ public class FQDiscoveryService {
                     return FQNovelResponse.success(result);
                 } catch (Exception e) {
                     if (isEmptyResponseError(e)) {
-                        log.warn("分类Cell数据接口空响应，重试 attempt={}/{}", attempt, maxAttempts);
-                        boolean breakerOpened = riskControlBreaker != null
-                                && riskControlBreaker.recordEmptyResponse("category_cell");
-                        if (breakerOpened) {
-                            return FQNovelResponse.error("获取分类Cell数据失败: 上游风控(空响应)，已进入出口熔断冷却，请稍后重试");
-                        }
-                        devicePoolService.removeAndReplenish(currentDevice, "category_cell empty");
+                        log.warn("分类Cell数据接口空响应，换设备重试 attempt={}/{}", attempt, maxAttempts);
                         continue;
                     }
                     log.error("获取分类Cell数据失败", e);

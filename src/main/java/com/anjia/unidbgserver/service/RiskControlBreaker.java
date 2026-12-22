@@ -4,8 +4,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-import java.util.ArrayDeque;
-import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
@@ -15,20 +13,17 @@ import java.util.concurrent.locks.LockSupport;
 /**
  * 出口级风控熔断 / 限流 / 退避（所有上游 HTTP 请求共用一个出口闸门）。
  *
- * 背景：上游（番茄小说 API）的风控是「出口 IP 级」的时间窗口。触发后如果继续
- * 重试/换设备/注册新设备，每个新设备注册又是一次来自同一 IP 的请求，只会让风控
- * 判定持续恶化（表现为：搜索/正文持续空响应或 ILLEGAL_ACCESS，设备池不断生成
- * 新设备的死循环）。
+ * 背景：番茄小说对正文接口有按设备号/出口 IP 的风控，表现为 200 空响应或 ILLEGAL_ACCESS。
+ * 单个请求碰到被风控的设备时，换池里下一台设备重试即可恢复；只有当「一轮设备全部失败」
+ * 才是出口 IP 级封禁，此时继续重试/换设备/注册新设备只会让风控窗口持续恶化。
  *
  * 行为：
- *  - 硬信号（ILLEGAL_ACCESS / HTTP 403/429 / 整轮重试耗尽）或软信号（窗口内空响应
- *    达到阈值）→ 打开冷却窗口（指数退避 + 抖动，封顶 max-cooldown-ms）；
- *  - 冷却期内：出口拦截器直接快速失败（明确提示剩余冷却时间），设备池暂停补充与
- *    重建，不再向上游注册新设备；
- *  - 冷却结束后进入半开状态：只放行一个探测请求（其余快速失败）；探测成功 → 解除
- *    并清零级联；再次触发风控 → 升一级，冷却窗口翻倍；
- *  - 正常状态下所有出口请求经过令牌桶限流（egress-max-qps / egress-burst），避免
- *    并发突发把风控窗口重新点燃。
+ *  - 正常状态：所有上游请求经过令牌桶限流（egress-max-qps / egress-burst），避免并发突发；
+ *  - 一轮重试全部失败（或上游 HTTP 403/429）→ 打开冷却窗口（指数退避 + 抖动，封顶 max-cooldown-ms）；
+ *  - 冷却期内：出口拦截器直接快速失败（明确提示剩余冷却时间），设备池暂停补充与重建；
+ *  - 冷却结束后进入半开状态：只放行一个探测请求（其余快速失败）；探测成功 → 解除并清零级联；
+ *    再次失败 → 升一级，冷却窗口翻倍；
+ *  - 设备注册单独限流（device-register-min-interval-ms）：避免失败风暴里连续注册新设备把额度打光。
  */
 @Slf4j
 @Component
@@ -51,41 +46,38 @@ public class RiskControlBreaker {
     private long openUntil = 0L;
     private int cascadeLevel = 0;
     private int probeInFlight = 0;
-    private final Deque<Long> softFailureTimestamps = new ArrayDeque<>();
+    private long lastDeviceRegisterAt = 0L;
 
     /** 令牌桶：所有上游请求共用一个桶 */
     private final Object rateLock = new Object();
     private double tokens = -1.0;
     private long lastRefillNanos = 0L;
 
-    @Value("${application.unidbg.risk-control.cooldown-ms:600000}")
-    private long cooldownMs = 600_000L;
+    @Value("${application.unidbg.risk-control.cooldown-ms:60000}")
+    private long cooldownMs = 60_000L;
 
-    @Value("${application.unidbg.risk-control.max-cooldown-ms:3600000}")
-    private long maxCooldownMs = 3_600_000L;
+    @Value("${application.unidbg.risk-control.max-cooldown-ms:600000}")
+    private long maxCooldownMs = 600_000L;
 
     /** 冷却窗口随机抖动比例（0.15 = 基础上限再叠加 0~15% 随机），避免恢复瞬间集中重试 */
     @Value("${application.unidbg.risk-control.jitter-ratio:0.15}")
     private double jitterRatio = 0.15;
 
-    /** 软信号（空响应）阈值：窗口内累计达到阈值才熔断 */
-    @Value("${application.unidbg.risk-control.soft-failure-threshold:2}")
-    private int softFailureThreshold = 2;
-
-    @Value("${application.unidbg.risk-control.soft-failure-window-ms:60000}")
-    private long softFailureWindowMs = 60_000L;
-
     /** 出口令牌桶：每秒补充令牌数（<=0 关闭限流） */
-    @Value("${application.unidbg.risk-control.egress-max-qps:8}")
-    private double egressMaxQps = 8.0;
+    @Value("${application.unidbg.risk-control.egress-max-qps:4}")
+    private double egressMaxQps = 4.0;
 
     /** 出口令牌桶：突发容量（初始可连续放行的请求数） */
-    @Value("${application.unidbg.risk-control.egress-burst:16}")
-    private double egressBurst = 16.0;
+    @Value("${application.unidbg.risk-control.egress-burst:4}")
+    private double egressBurst = 4.0;
 
     /** 出口限流最长等待时间；超过则快速失败 */
-    @Value("${application.unidbg.risk-control.egress-max-wait-ms:3000}")
-    private long egressMaxWaitMs = 3_000L;
+    @Value("${application.unidbg.risk-control.egress-max-wait-ms:5000}")
+    private long egressMaxWaitMs = 5_000L;
+
+    /** 设备注册最小间隔：失败风暴中避免连续注册新设备把额度打光 */
+    @Value("${application.unidbg.risk-control.device-register-min-interval-ms:2000}")
+    private long deviceRegisterMinIntervalMs = 2_000L;
 
     /** 熔断是否生效中（冷却期内为 true；半开探测期为 false） */
     public boolean isOpen() {
@@ -101,19 +93,8 @@ public class RiskControlBreaker {
         }
     }
 
-    /** 出口是否处于降级状态（熔断中 / 半开探测中 / 窗口内刚出现空响应） */
-    public boolean isDegraded() {
-        synchronized (stateLock) {
-            if (state != State.CLOSED) {
-                return true;
-            }
-            pruneSoftFailures(System.currentTimeMillis());
-            return !softFailureTimestamps.isEmpty();
-        }
-    }
-
     /**
-     * 硬风控信号（ILLEGAL_ACCESS / HTTP 403/429 / 整轮重试耗尽等）。
+     * 硬风控信号（一轮设备重试全部失败 / HTTP 403/429 等）。
      * 已处于冷却期时不延长窗口（窗口内的重复上报不叠加），窗口过期后再次触发则升一级加倍。
      */
     public void onRiskSignal(String source) {
@@ -134,57 +115,21 @@ public class RiskControlBreaker {
         openUntil = now + window;
         state = State.OPEN;
         probeInFlight = 0;
-        softFailureTimestamps.clear();
         log.warn("[风控熔断] {}：进入出口冷却 {}s（级联等级 {}），期间暂停全部上游请求与设备注册/重建",
                 source, window / 1000, level + 1);
     }
 
-    /**
-     * 软风控信号（上游空响应）。窗口内累计达到阈值才打开冷却；
-     * 半开探测期间出现空响应视为探测失败，立即重新打开并升级退避。
-     *
-     * @return true 表示当前已处于熔断冷却状态（调用方应立即终止本轮重试）
-     */
-    public boolean recordEmptyResponse(String source) {
-        synchronized (stateLock) {
-            long now = System.currentTimeMillis();
-            if (state == State.OPEN) {
-                if (now < openUntil) {
-                    return true;
-                }
-                // 冷却窗口已过期但还没有探测请求：空响应直接算探测失败
-                state = State.HALF_OPEN;
-                probeInFlight = 0;
-            }
-            if (state == State.HALF_OPEN) {
-                onRiskSignalLocked(source + "（半开探测失败）");
-                return true;
-            }
-            pruneSoftFailures(now);
-            softFailureTimestamps.addLast(now);
-            int count = softFailureTimestamps.size();
-            if (count >= softFailureThreshold) {
-                onRiskSignalLocked(source + " 空响应 x" + count);
-                return true;
-            }
-            log.warn("[风控熔断] 空响应信号 {}/{}（{}），暂缓设备注册与重建",
-                    count, softFailureThreshold, source);
-            return false;
-        }
-    }
-
-    /** 探测/正常请求成功：解除熔断并清零级联等级与软信号 */
+    /** 探测/正常请求成功：解除熔断并清零级联等级 */
     public void onSuccess() {
         synchronized (stateLock) {
-            if (state != State.CLOSED || !softFailureTimestamps.isEmpty()) {
-                log.info("[风控熔断] 上游请求成功，解除冷却/降级并清零级联（原状态 {}，原剩余 {}ms）",
+            if (state != State.CLOSED) {
+                log.info("[风控熔断] 上游请求成功，解除冷却并清零级联（原状态 {}，原剩余 {}ms）",
                         state, remainingMs());
             }
             state = State.CLOSED;
             openUntil = 0L;
             cascadeLevel = 0;
             probeInFlight = 0;
-            softFailureTimestamps.clear();
         }
     }
 
@@ -241,14 +186,30 @@ public class RiskControlBreaker {
         }
     }
 
-    /** 设备注册闸门：出口熔断/半开探测/刚出现空响应时禁止注册新设备 */
-    public boolean canRegisterDevice() {
+    /**
+     * 设备注册闸门：出口熔断/半开探测期间禁止注册；正常状态下按最小间隔限流。
+     *
+     * @return true 表示本次注册已获准（并已记录注册时间）
+     */
+    public boolean allowDeviceRegistration() {
         synchronized (stateLock) {
             if (state != State.CLOSED) {
                 return false;
             }
-            pruneSoftFailures(System.currentTimeMillis());
-            return softFailureTimestamps.isEmpty();
+            long now = System.currentTimeMillis();
+            if (deviceRegisterMinIntervalMs > 0 && lastDeviceRegisterAt > 0
+                    && now - lastDeviceRegisterAt < deviceRegisterMinIntervalMs) {
+                return false;
+            }
+            lastDeviceRegisterAt = now;
+            return true;
+        }
+    }
+
+    /** 记录一次设备注册尝试（调用方已自行完成闸门判断时使用） */
+    public void markDeviceRegistrationAttempt() {
+        synchronized (stateLock) {
+            lastDeviceRegisterAt = System.currentTimeMillis();
         }
     }
 
@@ -261,17 +222,10 @@ public class RiskControlBreaker {
             status.put("coolingDown", state == State.OPEN && now < openUntil);
             status.put("remainingMs", state == State.OPEN ? Math.max(0L, openUntil - now) : 0L);
             status.put("cascadeLevel", cascadeLevel);
-            status.put("softFailuresInWindow", softFailureTimestamps.size());
             status.put("egressMaxQps", egressMaxQps);
             status.put("egressBurst", egressBurst);
+            status.put("deviceRegisterMinIntervalMs", deviceRegisterMinIntervalMs);
             return status;
-        }
-    }
-
-    private void pruneSoftFailures(long now) {
-        long cutoff = now - softFailureWindowMs;
-        while (!softFailureTimestamps.isEmpty() && softFailureTimestamps.peekFirst() < cutoff) {
-            softFailureTimestamps.pollFirst();
         }
     }
 

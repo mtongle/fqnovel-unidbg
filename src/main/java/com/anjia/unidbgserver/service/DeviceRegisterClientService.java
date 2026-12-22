@@ -50,11 +50,11 @@ public class DeviceRegisterClientService {
             return false;
         }
 
-        // 出口风控闸门：熔断/半开探测/刚出现空响应期间不再向上游注册新设备
+        // 出口风控闸门：熔断冷却/半开探测期间不再向上游注册新设备
         // （上游拉黑的是出口 IP，继续注册只会让风控窗口持续恶化）
-        if (riskControlBreaker != null && !riskControlBreaker.canRegisterDevice()) {
-            log.warn("设备注册被出口风控闸门拦截（state={}），跳过注册 - brand: {}, type: {}",
-                riskControlBreaker.getStatus().get("state"),
+        if (riskControlBreaker != null && riskControlBreaker.isOpen()) {
+            log.warn("设备注册被出口风控闸门拦截（冷却中，剩余 {}s），跳过注册 - brand: {}, type: {}",
+                riskControlBreaker.remainingMs() / 1000,
                 deviceInfo.getDeviceBrand(), deviceInfo.getDeviceType());
             return false;
         }
@@ -78,9 +78,6 @@ public class DeviceRegisterClientService {
             if (body == null || body.trim().isEmpty()) {
                 log.warn("device_register返回空响应，判定注册失败 - brand: {}, type: {}",
                     deviceInfo.getDeviceBrand(), deviceInfo.getDeviceType());
-                if (riskControlBreaker != null) {
-                    riskControlBreaker.recordEmptyResponse("device_register 空响应");
-                }
                 return false;
             }
             if (body.contains("ILLEGAL_ACCESS") || body.contains("\"code\":110")) {
