@@ -50,6 +50,11 @@ public class FQApiProperties {
     private String searchApiBaseUrl = "https://api5-normal-sinfonlinec.fqnovel.com";
 
     /**
+     * 单章正文接口 /reading/reader/full/v 的域名（官方 APP 单章接口走 reading.snssdk.com）
+     */
+    private String fullChapterBaseUrl = "https://reading.snssdk.com";
+
+    /**
      * 设备池配置
      */
     private DevicePool devicePool = new DevicePool();

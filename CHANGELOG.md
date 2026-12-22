@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - 出口级风控限流退避（`RiskControlBreaker` + `EgressRiskInterceptor`）：所有上游 HTTP 请求统一经 `RestTemplate` 拦截器过出口闸门——令牌桶全局限流（默认 4 QPS / burst 4，可配）；**一轮设备重试全部失败**或上游 HTTP 403/429 时打开冷却窗口（指数退避 + 0~15% 抖动，默认首次 1 分钟、封顶 10 分钟），冷却期全部上游请求快速失败、设备池停止注册/补充/重建，冷却结束仅放行一个半开探测请求，成功才恢复；设备注册单独限流（默认最小间隔 2 秒）；`/api/admin/monitor` 增加 `riskControl` 状态字段
 - 单设备风控拒绝的静默重试：正文/搜索/目录/段评/registerkey 遇到空响应或 ILLEGAL_ACCESS 时只换设备池下一台重试（不剔除设备、不注册新设备、不触发全局熔断），重试预算封顶 12 次；只有整轮耗尽才视为出口 IP 级封禁并进入退避
+- 单章正文改用官方单章接口 `GET https://reading.snssdk.com/reading/reader/full/v`（参数 `item_id` + `novel_text_type=0`，正文在 `data.content`）：`/api/fqnovel/chapter`、`/api/fqnovel/chapter/enriched` 等单章场景不再用 `batch_full` 只塞 1 章；接口异常时自动回退 `batch_full`；批量接口 `/api/fqnovel/chapters/batch` 与整本下载仍走 `batch_full`
 
 ### Changed
 - `FQNovelService`/`FQSearchService`/`FQCommentService`/`FQDiscoveryService`/`FQRegisterKeyService`：空响应 / ILLEGAL_ACCESS 不再执行「剔除设备+注册新设备」或「清缓存+全池重建+引擎重置」三联恢复（该行为会在风控期注册大量新设备，让封锁持续恶化），改为池内换设备重试；成功响应自动解除熔断

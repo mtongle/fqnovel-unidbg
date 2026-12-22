@@ -532,6 +532,104 @@ public class FQNovelService {
         return async(() -> getChapterContentSync(request));
     }
 
+    /**
+     * 单章正文接口 /reading/reader/full/v（官方 APP 单章接口）。
+     * 与 batch_full 返回的正文逐字节一致，但参数是 item_id（单数），不需要 book_id/req_type；
+     * 用于 /chapter 与 /chapter/enriched 等单章场景，避免「只取 1 章却走批量接口」。
+     *
+     * @return 成功时 code=0 且 data 为章节内容；失败时由调用方回退 batch_full
+     */
+    private FQNovelResponse<ItemContent> singleChapterSync(
+            String bookId,
+            String chapterId,
+            DeviceInfo requestedDevice,
+            AtomicReference<DeviceInfo> successfulDeviceRef) {
+        if (riskControlBreaker != null && riskControlBreaker.isOpen()) {
+            return FQNovelResponse.error("上游风控冷却中，剩余 "
+                    + (riskControlBreaker.remainingMs() / 1000) + " 秒（出口熔断保护，暂不重试设备）");
+        }
+        int maxAttempts = resolveMaxAttempts(requestedDevice);
+        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+            DeviceInfo currentDevice = requestedDevice != null ? requestedDevice : devicePoolService.nextDevice();
+            String deviceCacheKey = FQRegisterKeyService.buildDeviceCacheKey(currentDevice);
+            try {
+                long keyRegisterTs = registerKeyService.ensureRegisterKeyReady(currentDevice);
+
+                FQVariable var = new FQVariable(currentDevice);
+                var.setKeyRegisterTs(String.valueOf(keyRegisterTs));
+
+                String url = fqApiUtils.getFullChapterBaseUrl() + "/reading/reader/full/v";
+                Map<String, String> params = fqApiUtils.buildFullChapterParams(var, chapterId);
+                String fullUrl = fqApiUtils.buildUrlWithParams(url, params);
+
+                Map<String, String> headers = fqApiUtils.buildCommonHeaders(currentDevice);
+                HttpHeaders httpHeaders = signatureSupport.buildSignedHeaders(fullUrl, headers, "full_chapter");
+
+                HttpEntity<String> entity = new HttpEntity<>(httpHeaders);
+                ResponseEntity<byte[]> response = restTemplate.exchange(fullUrl, HttpMethod.GET, entity, byte[].class);
+                String responseBody = decodeResponseBody(response);
+
+                if (responseBody.trim().isEmpty()) {
+                    throw new RuntimeException("EMPTY_RESPONSE");
+                }
+                if (isIllegalAccessResponse(responseBody)) {
+                    log.warn("full/v 检测到ILLEGAL_ACCESS，换设备重试 attempt={}/{}, deviceId={}, deviceCacheKey={}, key_register_ts={}",
+                        attempt, maxAttempts, currentDevice != null ? currentDevice.getDeviceId() : null,
+                        deviceCacheKey, keyRegisterTs);
+                    if (requestedDevice != null) {
+                        refreshRegisterKeyForFixedDeviceRetry(currentDevice, "full_illegal_access", attempt, maxAttempts);
+                    }
+                    continue;
+                }
+
+                FQNovelResponse<ItemContent> parsed = objectMapper.readValue(
+                        responseBody, new TypeReference<FQNovelResponse<ItemContent>>() {});
+                ItemContent data = parsed != null ? parsed.getData() : null;
+                if (data == null || data.getContent() == null || data.getContent().trim().isEmpty()
+                        || "Invalid".equalsIgnoreCase(data.getContent().trim())) {
+                    log.warn("full/v 返回无效章节载荷，换设备重试 attempt={}/{}, deviceId={}, deviceCacheKey={}",
+                        attempt, maxAttempts, currentDevice != null ? currentDevice.getDeviceId() : null,
+                        deviceCacheKey);
+                    if (requestedDevice != null) {
+                        refreshRegisterKeyForFixedDeviceRetry(currentDevice, "full_invalid_payload", attempt, maxAttempts);
+                    }
+                    continue;
+                }
+
+                if (successfulDeviceRef != null) {
+                    successfulDeviceRef.set(currentDevice);
+                }
+                if (riskControlBreaker != null) {
+                    riskControlBreaker.onSuccess();
+                }
+                log.info("full/v 单章接口成功 - chapterId={}, deviceId={}, contentLength={}",
+                        chapterId, currentDevice != null ? currentDevice.getDeviceId() : null,
+                        data.getContent().length());
+                return FQNovelResponse.success(data);
+            } catch (Exception e) {
+                if (isEmptyResponseError(e)) {
+                    log.warn("full/v 空响应，换设备重试 attempt={}/{}, deviceId={}, deviceCacheKey={}, key_register_ts={}",
+                        attempt, maxAttempts, currentDevice != null ? currentDevice.getDeviceId() : null,
+                        deviceCacheKey, registerKeyService.getKeyRegisterTs(currentDevice));
+                    if (requestedDevice != null) {
+                        refreshRegisterKeyForFixedDeviceRetry(currentDevice, "full_empty_response", attempt, maxAttempts);
+                    }
+                    continue;
+                }
+                // 非风控类异常（接口/域名/解析问题）不重试，交由调用方回退 batch_full
+                log.warn("full/v 请求异常，回退 batch_full - attempt={}/{}, deviceId={}, error={}",
+                    attempt, maxAttempts, currentDevice != null ? currentDevice.getDeviceId() : null,
+                    e.getMessage());
+                return FQNovelResponse.error("单章接口异常: " + e.getMessage());
+            }
+        }
+
+        if (riskControlBreaker != null) {
+            riskControlBreaker.onRiskSignal("full_chapter 重试耗尽仍失败");
+        }
+        return FQNovelResponse.error("单章接口重试后仍失败(空响应/ILLEGAL_ACCESS/无效载荷)");
+    }
+
     private FQNovelResponse<FQNovelChapterInfo> getChapterContentSync(FQNovelRequest request) {
             try {
                 if (request.getBookId() == null || request.getChapterId() == null) {
@@ -541,33 +639,35 @@ public class FQNovelService {
                 DeviceInfo requestedDevice = resolveRequestDevice(request.getDeviceId(), "getChapterContent");
                 AtomicReference<DeviceInfo> successfulDeviceRef = new AtomicReference<>(requestedDevice);
 
-                // 使用batch_full API获取完整响应数据
-                String itemIds = request.getChapterId();
-                FQNovelResponse<FQBatchFullResponse> batchResponse = batchFullSync(itemIds, request.getBookId(), false, requestedDevice, successfulDeviceRef);
-
-                if (batchResponse.getCode() != 0 || batchResponse.getData() == null) {
-                    return FQNovelResponse.error("获取章节内容失败: " + batchResponse.getMessage());
-                }
-
-                FQBatchFullResponse batchFullResponse = batchResponse.getData();
-                Map<String, ItemContent> dataMap = batchFullResponse.getData();
-
-                if (dataMap == null || dataMap.isEmpty()) {
-                    return FQNovelResponse.error("未找到章节数据");
-                }
-
-                // 获取第一个章节的内容
                 String chapterId = request.getChapterId();
-                ItemContent itemContent = dataMap.get(chapterId);
+                ItemContent itemContent = null;
 
-                if (itemContent == null) {
-                    // 如果使用chapterId没找到，尝试使用第一个可用的key
-                    itemContent = dataMap.values().iterator().next();
-                    chapterId = dataMap.keySet().iterator().next();
-                }
-
-                if (itemContent == null) {
-                    return FQNovelResponse.error("未找到章节内容");
+                // 优先走单章接口 full/v（只取 1 章时不再用 batch_full）
+                FQNovelResponse<ItemContent> singleResponse = singleChapterSync(
+                        request.getBookId(), chapterId, requestedDevice, successfulDeviceRef);
+                if (singleResponse.getCode() == 0 && singleResponse.getData() != null) {
+                    itemContent = singleResponse.getData();
+                } else {
+                    log.warn("单章接口未取到内容（{}），回退 batch_full - bookId: {}, chapterId: {}",
+                            singleResponse.getMessage(), request.getBookId(), chapterId);
+                    FQNovelResponse<FQBatchFullResponse> batchResponse = batchFullSync(
+                            chapterId, request.getBookId(), false, requestedDevice, successfulDeviceRef);
+                    if (batchResponse.getCode() != 0 || batchResponse.getData() == null) {
+                        return FQNovelResponse.error("获取章节内容失败: " + batchResponse.getMessage());
+                    }
+                    Map<String, ItemContent> dataMap = batchResponse.getData().getData();
+                    if (dataMap == null || dataMap.isEmpty()) {
+                        return FQNovelResponse.error("未找到章节数据");
+                    }
+                    itemContent = dataMap.get(chapterId);
+                    if (itemContent == null) {
+                        // 如果使用chapterId没找到，尝试使用第一个可用的key
+                        itemContent = dataMap.values().iterator().next();
+                        chapterId = dataMap.keySet().iterator().next();
+                    }
+                    if (itemContent == null) {
+                        return FQNovelResponse.error("未找到章节内容");
+                    }
                 }
 
                 DeviceInfo effectiveDevice = successfulDeviceRef.get();

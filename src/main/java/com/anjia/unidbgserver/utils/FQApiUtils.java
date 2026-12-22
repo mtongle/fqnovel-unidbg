@@ -350,6 +350,27 @@ public Map<String, String> buildSearchParams(FQVariable var, FQSearchRequest sea
         return searchUrl != null && !searchUrl.isEmpty() ? searchUrl : fqApiProperties.getBaseUrl();
     }
 
+    /**
+     * 获取单章正文接口基础URL（默认 reading.snssdk.com）
+     */
+    public String getFullChapterBaseUrl() {
+        String fullUrl = fqApiProperties.getFullChapterBaseUrl();
+        return fullUrl != null && !fullUrl.isEmpty() ? fullUrl : fqApiProperties.getBaseUrl();
+    }
+
+    /**
+     * 构建单章正文接口 /reading/reader/full/v 的参数：
+     * 通用参数 + item_id（单数）+ novel_text_type=0（干净正文片段）+ key_register_ts。
+     * 与 batch_full 的区别：不需要 book_id / req_type / item_ids。
+     */
+    public Map<String, String> buildFullChapterParams(FQVariable var, String itemId) {
+        Map<String, String> params = buildCommonApiParams(var);
+        params.put("item_id", itemId);
+        params.put("key_register_ts", var.getKeyRegisterTs());
+        params.put("novel_text_type", "0");
+        return params;
+    }
+
     private String firstNonBlank(String... values) {
         return com.anjia.unidbgserver.utils.CommonUtils.firstNonBlank(values);
     }

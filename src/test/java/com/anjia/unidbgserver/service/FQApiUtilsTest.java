@@ -51,4 +51,22 @@ class FQApiUtilsTest {
         assertTrue(headers.get("x-reading-request").startsWith("1700000000000-"));
         assertEquals("gzip", headers.get("Accept-Encoding"));
     }
+
+    @Test
+    void buildFullChapterParamsUsesSingleItemIdAndCleanTextType() {
+        FQApiProperties properties = new FQApiProperties();
+        properties.getDevice().setDeviceId("device-1");
+        properties.getDevice().setInstallId("install-1");
+        FQApiUtils utils = new FQApiUtils(properties);
+        com.anjia.unidbgserver.dto.FQVariable var = new com.anjia.unidbgserver.dto.FQVariable();
+        var.setKeyRegisterTs("123456");
+
+        Map<String, String> params = utils.buildFullChapterParams(var, "chapter-9");
+
+        assertEquals("chapter-9", params.get("item_id"));
+        assertEquals("0", params.get("novel_text_type"));
+        assertEquals("123456", params.get("key_register_ts"));
+        assertFalse(params.containsKey("item_ids"), "单章接口不应携带 item_ids");
+        assertFalse(params.containsKey("req_type"), "单章接口不应携带 req_type");
+    }
 }
